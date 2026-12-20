@@ -15,6 +15,7 @@ import numpy as np
 
 from pipeline.ordering import (
     order_continuity_greedy,
+    order_continuity_topology,
     order_outer_to_inner,
     order_directional_bias,
     order_greedy_nearest_neighbor,
@@ -34,9 +35,10 @@ Point = tuple[int, int]
 Stroke = list[Point]
 Orderer = Callable[[list[Stroke]], list[Stroke]]
 
-METHODS = ("continuity_greedy", "outer_to_inner", "directional_bias", "nn_greedy", "tsp")
+METHODS = ("continuity_greedy", "continuity_topology", "outer_to_inner", "directional_bias", "nn_greedy", "tsp")
 METHOD_LABELS = {
     "continuity_greedy": "Continuity-greedy",
+    "continuity_topology": "Continuity-topology",
     "outer_to_inner": "Outer-to-inner",
     "directional_bias": "Directional bias",
     "nn_greedy": "NN-greedy",
@@ -103,8 +105,8 @@ METRICS = {
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Compare continuity-greedy, directional bias, NN-greedy, and TSP "
-            "using identical vectorized input and fixed settings."
+            "Compare ordering methods quantitatively under fixed controls using "
+            "identical vectorized input."
         )
     )
     parser.add_argument(
@@ -132,6 +134,28 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Destination for the presentation-ready Markdown summary. "
             "Default: the JSON output path with a .md suffix."
+        ),
+    )
+    parser.add_argument(
+        "--methods",
+        type=str,
+        nargs="+",
+        choices=list(METHODS),
+        default=list(METHODS),
+        help=(
+            "Ordering methods to evaluate. Default evaluates all methods. "
+            f"Available: {', '.join(METHODS)}."
+        ),
+    )
+    parser.add_argument(
+        "--reference-method",
+        type=str,
+        choices=list(METHODS),
+        default="continuity_topology",
+        help=(
+            "Reference method for head-to-head comparisons. Defaults to "
+            "continuity_topology; falls back to the first selected method if not "
+            "in --methods."
         ),
     )
     parser.add_argument(
@@ -196,6 +220,11 @@ def parse_args() -> argparse.Namespace:
         parser.error("--min-stroke-duration must be non-negative")
     if args.delay_between_strokes < 0:
         parser.error("--delay-between-strokes must be non-negative")
+    if args.reference_method not in args.methods:
+        parser.error(
+            f"--reference-method {args.reference_method!r} must be one of "
+            f"--methods: {', '.join(args.methods)}"
+        )
     return args
 
 
@@ -235,6 +264,29 @@ def select_images(
     return sorted(random.Random(seed).sample(paths, samples))
 
 
+def _to_centerline_branches(
+    strokes: list[Stroke],
+) -> list[CenterlineBranch]:
+    """Fallback: wrap coordinate-only strokes as CenterlineBranch with synthetic node IDs.
+
+    Used when a topology-aware orderer (continuity_topology / outer_to_inner) is
+    called without pre-built CenterlineBranch input from
+    vectorize_image_with_stats(structured=True).
+    """
+
+    return [
+        CenterlineBranch(
+            branch_id=i,
+            points=list(s),
+            start_node_id=i * 2,
+            end_node_id=i * 2 + 1,
+            component_id=i,
+            is_loop=(len(s) > 2 and s[0] == s[-1]),
+        )
+        for i, s in enumerate(strokes)
+    ]
+
+
 def apply_orderer(
     method: str,
     source_strokes: list[Stroke],
@@ -244,22 +296,26 @@ def apply_orderer(
 ) -> list[Stroke]:
     # Each method receives an independent copy because orderers may reverse paths.
     strokes = copy.deepcopy(source_strokes)
+    branch_copy = copy.deepcopy(branches) if branches is not None else None
+
+    if method == "continuity_topology":
+        # continuity_topology requires CenterlineBranch topology. Pass the
+        # pre-built branches when available, otherwise fall back to synthetic
+        # branches built from the coordinate-only strokes.
+        branch_input = (
+            branch_copy if branch_copy is not None else _to_centerline_branches(strokes)
+        )
+        return order_continuity_topology(branch_input)
     if method == "outer_to_inner":
-        if branches is not None:
-            return order_outer_to_inner(branches)
-        synthetic = [
-            CenterlineBranch(
-                branch_id=i,
-                points=list(s),
-                start_node_id=i * 2,
-                end_node_id=i * 2 + 1,
-                component_id=i,
-                is_loop=(len(s) > 2 and s[0] == s[-1]),
-            )
-            for i, s in enumerate(strokes)
-        ]
-        return order_outer_to_inner(synthetic)
+        if branch_copy is not None:
+            return order_outer_to_inner(branch_copy)
+        return order_outer_to_inner(_to_centerline_branches(strokes))
     if method == "continuity_greedy":
+        # continuity_greedy must receive coordinate-only strokes only. Never pass
+        # CenterlineBranch here: order_continuity_greedy forwards any
+        # CenterlineBranch input straight to order_continuity_topology, which
+        # would make continuity_greedy and continuity_topology produce identical
+        # results and invalidate the comparison.
         return order_continuity_greedy(
             strokes,
             junction_tolerance=junction_tolerance,
@@ -357,9 +413,10 @@ def evaluate_method(
 
 def aggregate_records(
     records: list[dict[str, object]],
+    methods: tuple[str, ...],
 ) -> dict[str, dict[str, dict[str, float]]]:
     summary: dict[str, dict[str, dict[str, float]]] = {}
-    for method in METHODS:
+    for method in methods:
         method_records = [record for record in records if record["method"] == method]
         if not method_records:
             raise ValueError(f"No records were produced for {method}")
@@ -379,41 +436,46 @@ def aggregate_records(
 
 def continuity_head_to_head(
     records: list[dict[str, object]],
+    methods: tuple[str, ...],
+    reference_method: str,
 ) -> dict[str, dict[str, dict[str, int]]]:
     images = sorted({str(record["source_image"]) for record in records})
     indexed = {
         (str(record["source_image"]), str(record["method"])): record
         for record in records
     }
+    baselines = [m for m in methods if m != reference_method]
     comparisons: dict[str, dict[str, dict[str, int]]] = {}
 
     for metric, specification in METRICS.items():
         direction = specification["direction"]
         metric_comparisons: dict[str, dict[str, int]] = {}
-        for baseline in METHODS[1:]:
+        for baseline in baselines:
             wins = ties = losses = 0
             for image in images:
-                continuity_value = float(indexed[(image, "continuity_greedy")][metric])
+                reference_value = float(
+                    indexed[(image, reference_method)][metric]
+                )
                 baseline_value = float(indexed[(image, baseline)][metric])
                 if math.isclose(
-                    continuity_value,
+                    reference_value,
                     baseline_value,
                     rel_tol=0.0,
                     abs_tol=1e-12,
                 ):
                     ties += 1
                 elif (
-                    direction == "lower" and continuity_value < baseline_value
+                    direction == "lower" and reference_value < baseline_value
                 ) or (
-                    direction == "higher" and continuity_value > baseline_value
+                    direction == "higher" and reference_value > baseline_value
                 ):
                     wins += 1
                 else:
                     losses += 1
             metric_comparisons[baseline] = {
-                "continuity_wins": wins,
+                "reference_wins": wins,
                 "ties": ties,
-                "continuity_losses": losses,
+                "reference_losses": losses,
             }
         comparisons[metric] = metric_comparisons
     return comparisons
@@ -429,25 +491,19 @@ def format_metric_value(metric: str, value: float) -> str:
 
 def print_macro_means(
     summary: dict[str, dict[str, dict[str, float]]],
+    methods: tuple[str, ...],
 ) -> None:
     print("\nMacro mean across evaluated sketches")
-    print(
-        f"{'Metric':<45}"
-        f"{'Continuity':>15}"
-        f"{'Directional':>15}"
-        f"{'NN-greedy':>15}"
-        f"{'TSP':>15}"
+    header = f"{'Metric':<45}" + "".join(
+        f"{METHOD_LABELS[m]:>15}" for m in methods
     )
-    print("-" * 105)
+    print(header)
+    print("-" * (45 + 15 * len(methods)))
     for metric, specification in METRICS.items():
-        values = [summary[method][metric]["mean"] for method in METHODS]
-        print(
-            f"{specification['label']:<45}"
-            f"{values[0]:>15.4f}"
-            f"{values[1]:>15.4f}"
-            f"{values[2]:>15.4f}"
-            f"{values[3]:>15.4f}"
-        )
+        values = [summary[method][metric]["mean"] for method in methods]
+        line = f"{specification['label']:<45}"
+        line += "".join(f"{v:>15.4f}" for v in values)
+        print(line)
 
 
 def markdown_escape(value: object) -> str:
@@ -494,15 +550,16 @@ def write_markdown_summary(
                 "All methods used the same vectorized input."
             ),
             "",
-            f"| Metric | Better | {' | '.join(METHOD_LABELS[m] for m in METHODS)} |",
-            "|---|---:|" + "---:|" * len(METHODS),
+            f"| Metric | Better | {' | '.join(METHOD_LABELS[m] for m in configuration['methods'])} |",
+            "|---|---:|" + "---:|" * len(configuration["methods"]),
         ]
     )
 
+    methods = tuple(configuration["methods"])
     for metric, specification in METRICS.items():
         values = {
             method: float(summary[method][metric]["mean"])
-            for method in METHODS
+            for method in methods
         }
         best = (
             min(values.values())
@@ -510,7 +567,7 @@ def write_markdown_summary(
             else max(values.values())
         )
         cells = []
-        for method in METHODS:
+        for method in methods:
             value = values[method]
             rendered = format_metric_value(metric, value)
             if math.isclose(value, best, rel_tol=0.0, abs_tol=1e-12):
@@ -522,25 +579,27 @@ def write_markdown_summary(
             + " |"
         )
 
+    reference_method = configuration["reference_method"]
+    baselines = [m for m in methods if m != reference_method]
     lines.extend(
         [
             "",
-            "## Continuity-greedy head-to-head",
+            f"## {METHOD_LABELS[reference_method]} head-to-head",
             "",
-            "Wins and losses are counted per sketch from continuity-greedy's perspective.",
+            f"Wins and losses are counted per sketch from {METHOD_LABELS[reference_method]}'s perspective.",
             "",
             "| Metric | Baseline | Wins | Ties | Losses |",
             "|---|---|---:|---:|---:|",
         ]
     )
     for metric, specification in METRICS.items():
-        for baseline in METHODS[1:]:
+        for baseline in baselines:
             comparison = head_to_head[metric][baseline]
             lines.append(
                 f"| {specification['label']} | {METHOD_LABELS[baseline]} | "
-                f"{comparison['continuity_wins']} | "
+                f"{comparison['reference_wins']} | "
                 f"{comparison['ties']} | "
-                f"{comparison['continuity_losses']} |"
+                f"{comparison['reference_losses']} |"
             )
 
     skipped = report["skipped_images"]
@@ -620,7 +679,7 @@ def main() -> None:
             )
             continue
 
-        for method in METHODS:
+        for method in args.methods:
             records.append(
                 evaluate_method(
                     source_image=image_path,
@@ -640,8 +699,9 @@ def main() -> None:
     if not records:
         raise RuntimeError("No non-empty sketches were available for evaluation")
 
-    summary = aggregate_records(records)
-    head_to_head = continuity_head_to_head(records)
+    methods = tuple(args.methods)
+    summary = aggregate_records(records, methods)
+    head_to_head = continuity_head_to_head(records, methods, args.reference_method)
     configuration = {
         "sketches_dir": str(args.sketches_dir),
         "codebook": str(args.codebook),
@@ -656,12 +716,13 @@ def main() -> None:
         "normalization_extent": args.normalization_extent,
         "min_stroke_duration_seconds": args.min_stroke_duration,
         "delay_between_strokes_seconds": args.delay_between_strokes,
-        "methods": list(METHODS),
+        "methods": list(methods),
+        "reference_method": args.reference_method,
     }
     report = {
         "configuration": configuration,
         "metric_definitions": METRICS,
-        "images_evaluated": len(records) // len(METHODS),
+        "images_evaluated": len(records) // len(methods),
         "skipped_images": skipped,
         "summary": summary,
         "continuity_head_to_head": head_to_head,
@@ -675,7 +736,7 @@ def main() -> None:
     )
     write_markdown_summary(markdown_output, report)
 
-    print_macro_means(summary)
+    print_macro_means(summary, methods)
     print(f"\nJSON evidence:     {args.output}")
     print(f"Markdown summary: {markdown_output}")
 
