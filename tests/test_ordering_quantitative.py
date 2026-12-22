@@ -7,6 +7,7 @@ import unittest
 
 from metrics.preprocessing.evaluate_ordering_quantitative import (
     METRICS,
+    _compute_adjacency_metrics,
     _to_centerline_branches,
     apply_orderer,
     aggregate_records,
@@ -130,6 +131,12 @@ class AggregateRecordsTest(unittest.TestCase):
                         "token_length": 20 + image_idx,
                         "separator_token_count": 1,
                         "modeled_drawing_duration_seconds": 2.0 + image_idx * 0.1,
+                        # Branch-adjacency metrics (topology-aware merge quality)
+                        "adjacency_status": "ok",
+                        "adjacency_join_count": 1,
+                        "adjacency_precision": 0.8 + image_idx * 0.05,
+                        "adjacency_recall": 0.6 + image_idx * 0.05,
+                        "adjacency_f1": 0.7 + image_idx * 0.05,
                     }
                 )
         return records
@@ -177,6 +184,12 @@ class ContinuityHeadToHeadTest(unittest.TestCase):
                         "token_length": 20,
                         "separator_token_count": 1,
                         "modeled_drawing_duration_seconds": 2.0,
+                    
+                        "adjacency_status": "ok",
+                        "adjacency_join_count": 1,
+                        "adjacency_precision": 0.8,
+                        "adjacency_recall": 0.6,
+                        "adjacency_f1": 0.7,
                     }
                 )
         return records
@@ -280,6 +293,108 @@ class VisualizerDynamicMethodsTest(unittest.TestCase):
         baselines = active_baselines(report, methods)
         self.assertEqual(baselines, ("continuity_greedy", "tsp"))
         self.assertNotIn("continuity_topology", baselines)
+
+
+class TopologyMetricsTest(unittest.TestCase):
+   
+
+    def setUp(self) -> None:
+        # Branch 0: (0,0)->(10,0)->(20,0), nodes 0 -> 4
+        # Branch 1: (20,0)->(20,10)->(20,20), nodes 4 -> 5
+        # Branches 0 and 1 share junction node 4 at (20, 0).
+        # Branch 2: separate branch at (40,0)->(40,10)->(40,20), nodes 6 -> 7
+        # Branch 3: loop at (50,0)->(55,2)->(60,4)->(50,0), node 8
+        self.branches = [
+            CenterlineBranch(
+                branch_id=0,
+                points=[(0, 0), (10, 0), (20, 0)],
+                start_node_id=0,
+                end_node_id=4,
+                component_id=0,
+                is_loop=False,
+            ),
+            CenterlineBranch(
+                branch_id=1,
+                points=[(20, 0), (20, 10), (20, 20)],
+                start_node_id=4,
+                end_node_id=5,
+                component_id=0,
+                is_loop=False,
+            ),
+            CenterlineBranch(
+                branch_id=2,
+                points=[(40, 0), (40, 10), (40, 20)],
+                start_node_id=6,
+                end_node_id=7,
+                component_id=1,
+                is_loop=False,
+            ),
+            CenterlineBranch(
+                branch_id=3,
+                points=[(50, 0), (55, 2), (60, 4), (50, 0)],
+                start_node_id=8,
+                end_node_id=8,
+                component_id=2,
+                is_loop=True,
+            ),
+        ]
+
+    def test_compute_adjacency_merges_junctions(self) -> None:
+        # Output merges branch0 + branch1 into one stroke at junction node 4 (point 20,0)
+        ordered = [
+            [(0, 0), (10, 0), (20, 0), (20, 10), (20, 20)],
+        ]
+        metrics = _compute_adjacency_metrics(ordered, self.branches)
+        self.assertEqual(metrics["adjacency_status"], "ok")
+        self.assertEqual(metrics["adjacency_join_count"], 1)
+        self.assertEqual(metrics["adjacency_precision"], 1.0)
+        self.assertEqual(metrics["adjacency_recall"], 1.0)
+        self.assertEqual(metrics["adjacency_f1"], 1.0)
+
+    def test_compute_adjacency_no_merge(self) -> None:
+        # Output strokes not connected, no joins at all → status "no_joins"
+        ordered = [
+            [(0, 0), (10, 0), (20, 0)],
+            [(40, 0), (40, 10), (40, 20)],
+        ]
+        metrics = _compute_adjacency_metrics(ordered, self.branches)
+        self.assertEqual(metrics["adjacency_status"], "no_joins")
+        self.assertEqual(metrics["adjacency_join_count"], 0)
+        self.assertIsNone(metrics["adjacency_precision"])
+        self.assertEqual(metrics["adjacency_recall"], 0.0)  # true pairs exist, all missed
+        self.assertIsNone(metrics["adjacency_f1"])
+
+    def test_compute_adjacency_uncomputable(self) -> None:
+        # Merge at non-junction point (30, 0): branch0 followed by segment that
+        # no branch starts at → decomposition fails → uncomputable, all null.
+        ordered = [
+            [(0, 0), (10, 0), (30, 0)],
+            [(30, 0), (35, 5), (40, 10)],
+        ]
+        metrics = _compute_adjacency_metrics(ordered, self.branches)
+        self.assertEqual(metrics["adjacency_status"], "uncomputable")
+        self.assertIsNone(metrics["adjacency_join_count"])
+        self.assertIsNone(metrics["adjacency_precision"])
+        self.assertIsNone(metrics["adjacency_recall"])
+        self.assertIsNone(metrics["adjacency_f1"])
+
+    def test_compute_adjacency_empty(self) -> None:
+        metrics = _compute_adjacency_metrics([], [])
+        self.assertEqual(metrics["adjacency_status"], "uncomputable")
+        self.assertIsNone(metrics["adjacency_join_count"])
+        self.assertIsNone(metrics["adjacency_precision"])
+        self.assertIsNone(metrics["adjacency_recall"])
+        self.assertIsNone(metrics["adjacency_f1"])
+
+    def test_metrics_in_metrics_dict(self) -> None:
+        for metric in (
+            "adjacency_precision",
+            "adjacency_recall",
+            "adjacency_f1",
+        ):
+            self.assertIn(metric, METRICS)
+            self.assertIn("label", METRICS[metric])
+            self.assertIn("direction", METRICS[metric])
 
 
 if __name__ == "__main__":

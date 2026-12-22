@@ -1,4 +1,3 @@
-"""Compare stroke-ordering methods quantitatively under fixed controls."""
 
 from __future__ import annotations
 
@@ -7,11 +6,15 @@ import copy
 import json
 import math
 import random
+import sys
+from collections import defaultdict
 from pathlib import Path
 from statistics import fmean, median
 from typing import Callable
 
 import numpy as np
+
+sys.setrecursionlimit(1000000)
 
 from pipeline.ordering import (
     order_continuity_greedy,
@@ -98,6 +101,26 @@ METRICS = {
     "modeled_drawing_duration_seconds": {
         "label": "Modeled drawing duration (s)",
         "direction": "lower",
+    },
+    "adjacency_status": {
+        "label": "Adjacency status",
+        "direction": "higher",
+    },
+    "adjacency_join_count": {
+        "label": "Adjacency join count",
+        "direction": "higher",
+    },
+    "adjacency_precision": {
+        "label": "Adjacency precision",
+        "direction": "higher",
+    },
+    "adjacency_recall": {
+        "label": "Adjacency recall",
+        "direction": "higher",
+    },
+    "adjacency_f1": {
+        "label": "Adjacency F1",
+        "direction": "higher",
     },
 }
 
@@ -267,12 +290,6 @@ def select_images(
 def _to_centerline_branches(
     strokes: list[Stroke],
 ) -> list[CenterlineBranch]:
-    """Fallback: wrap coordinate-only strokes as CenterlineBranch with synthetic node IDs.
-
-    Used when a topology-aware orderer (continuity_topology / outer_to_inner) is
-    called without pre-built CenterlineBranch input from
-    vectorize_image_with_stats(structured=True).
-    """
 
     return [
         CenterlineBranch(
@@ -287,6 +304,164 @@ def _to_centerline_branches(
     ]
 
 
+def _close_points(a: tuple, b: tuple, tolerance: float) -> bool:
+    return abs(a[0] - b[0]) <= tolerance and abs(a[1] - b[1]) <= tolerance
+
+
+def _decompose_output_to_branches(
+    ordered: list[Stroke],
+    branches: list[CenterlineBranch],
+    tolerance: float = 0.0,
+) -> list[tuple[int, ...]] | None:
+    branch_points = [list(b.points) for b in branches]
+    start_map: dict[tuple, list[int]] = {}
+    end_map: dict[tuple, list[int]] = {}
+    branch_nodes: dict[int, tuple[int, int]] = {}
+    for idx, (b, points) in enumerate(zip(branches, branch_points)):
+        start_map.setdefault(tuple(points[0]), []).append(idx)
+        end_map.setdefault(tuple(points[-1]), []).append(idx)
+        branch_nodes[idx] = (b.start_node_id, b.end_node_id)
+
+    stroke_order = sorted(range(len(ordered)), key=lambda i: len(ordered[i]), reverse=True)
+    used: set[int] = set()
+    per_stroke: list[tuple[int, ...] | None] = [None] * len(ordered)
+
+    def candidates_at(
+        stroke: list[tuple], position: int, prev_idx: int | None
+    ) -> list[tuple[int, int]]:
+        stroke_length = len(stroke)
+        options: dict[int, tuple[int, bool]] = {}
+
+        def consider(idx: int, oriented: list[tuple], consume: int, node_sharing: bool) -> None:
+            if consume <= 0 or idx in used:
+                return
+            if position + consume > stroke_length:
+                return
+            if all(_close_points(oriented[k], stroke[position + k], tolerance) for k in range(consume)):
+                existing = options.get(idx)
+                if existing is None or consume > existing[0] or (
+                    consume == existing[0] and node_sharing and not existing[1]
+                ):
+                    options[idx] = (consume, node_sharing)
+
+        point = stroke[position]
+        for idx in list(start_map.get(point, [])) + list(end_map.get(point, [])):
+            if idx in used:
+                continue
+            points = branch_points[idx]
+            if not points:
+                continue
+            consider(idx, points, len(points), False)
+            consider(idx, points[::-1], len(points), False)
+
+        if position > 0 and prev_idx is not None:
+            prev_point = stroke[position - 1]
+            prev_start, prev_end = branch_nodes[prev_idx]
+            prev_node_ids = {prev_start, prev_end}
+            for idx in list(start_map.get(prev_point, [])) + list(end_map.get(prev_point, [])):
+                if idx == prev_idx or idx in used:
+                    continue
+                points = branch_points[idx]
+                length = len(points)
+                if length < 2:
+                    continue
+                start_n, end_n = branch_nodes[idx]
+                shares_node = start_n in prev_node_ids or end_n in prev_node_ids
+                consider(idx, points[1:], length - 1, shares_node)
+                consider(idx, points[-2::-1], length - 1, shares_node)
+
+        result = [
+            (consume, idx, is_node_sharing)
+            for idx, (consume, is_node_sharing) in options.items()
+        ]
+        result.sort(key=lambda x: (-int(x[2]), -x[0], x[1]))
+        return [(consume, idx) for consume, idx, _ in result]
+
+    for stroke_index in stroke_order:
+        stroke = ordered[stroke_index]
+        stroke_length = len(stroke)
+        sequence: list[int] = []
+        pos = 0
+        while pos < stroke_length:
+            prev_idx = sequence[-1] if sequence else None
+            best = candidates_at(stroke, pos, prev_idx)
+            if not best:
+                return None
+            consume, idx = best[0]
+            sequence.append(idx)
+            used.add(idx)
+            pos += consume
+        per_stroke[stroke_index] = tuple(sequence)
+
+    return [sequence for sequence in per_stroke if sequence is not None]
+
+
+def _compute_adjacency_metrics(
+    ordered: list[Stroke],
+    branches: list[CenterlineBranch],
+    tolerance: float = 0.0,
+) -> dict[str, object]:
+    null_metrics = {
+        "adjacency_status": "uncomputable",
+        "adjacency_join_count": None,
+        "adjacency_precision": None,
+        "adjacency_recall": None,
+        "adjacency_f1": None,
+    }
+    if not branches or not ordered:
+        return null_metrics
+
+    decomposition = _decompose_output_to_branches(ordered, branches, tolerance)
+    if decomposition is None:
+        return null_metrics
+
+    node_to_branches: dict[int, set[int]] = defaultdict(set)
+    for idx, branch in enumerate(branches):
+        node_to_branches[branch.start_node_id].add(idx)
+        node_to_branches[branch.end_node_id].add(idx)
+    true_pairs: set[tuple[int, int]] = set()
+    for idxs in node_to_branches.values():
+        if len(idxs) > 1:
+            ordered_idxs = sorted(idxs)
+            for i in range(len(ordered_idxs)):
+                for j in range(i + 1, len(ordered_idxs)):
+                    true_pairs.add((ordered_idxs[i], ordered_idxs[j]))
+
+    joined_pairs: set[tuple[int, int]] = set()
+    for sequence in decomposition:
+        for a, c in zip(sequence, sequence[1:]):
+            joined_pairs.add((min(a, c), max(a, c)))
+
+    join_count = len(joined_pairs)
+
+    if not joined_pairs:
+        recall = 0.0 if true_pairs else None
+        return {
+            "adjacency_status": "no_joins",
+            "adjacency_join_count": 0,
+            "adjacency_precision": None,
+            "adjacency_recall": recall,
+            "adjacency_f1": None,
+        }
+
+    true_joins = joined_pairs & true_pairs
+    false_joins = joined_pairs - true_pairs
+    precision = len(true_joins) / len(joined_pairs)
+    recall = len(true_joins) / len(true_pairs) if true_pairs else 0.0
+    f1 = (
+        2 * precision * recall / (precision + recall)
+        if (precision + recall) > 0
+        else 0.0
+    )
+    return {
+        "adjacency_status": "ok",
+        "adjacency_join_count": join_count,
+        "adjacency_precision": float(precision),
+        "adjacency_recall": float(recall),
+        "adjacency_f1": float(f1),
+    }
+
+
 def apply_orderer(
     method: str,
     source_strokes: list[Stroke],
@@ -294,14 +469,10 @@ def apply_orderer(
     junction_tolerance: float,
     branches: list[CenterlineBranch] | None = None,
 ) -> list[Stroke]:
-    # Each method receives an independent copy because orderers may reverse paths.
     strokes = copy.deepcopy(source_strokes)
     branch_copy = copy.deepcopy(branches) if branches is not None else None
 
     if method == "continuity_topology":
-        # continuity_topology requires CenterlineBranch topology. Pass the
-        # pre-built branches when available, otherwise fall back to synthetic
-        # branches built from the coordinate-only strokes.
         branch_input = (
             branch_copy if branch_copy is not None else _to_centerline_branches(strokes)
         )
@@ -311,11 +482,6 @@ def apply_orderer(
             return order_outer_to_inner(branch_copy)
         return order_outer_to_inner(_to_centerline_branches(strokes))
     if method == "continuity_greedy":
-        # continuity_greedy must receive coordinate-only strokes only. Never pass
-        # CenterlineBranch here: order_continuity_greedy forwards any
-        # CenterlineBranch input straight to order_continuity_topology, which
-        # would make continuity_greedy and continuity_topology produce identical
-        # results and invalidate the comparison.
         return order_continuity_greedy(
             strokes,
             junction_tolerance=junction_tolerance,
@@ -384,6 +550,12 @@ def evaluate_method(
     )
     tokens = quantizer.encode(stroke5)
 
+    adjacency_metrics = _compute_adjacency_metrics(
+        ordered,
+        branches if branches is not None else [],
+        tolerance=0.0,
+    )
+
     return {
         "source_image": str(source_image),
         "method": method,
@@ -408,22 +580,51 @@ def evaluate_method(
             min_stroke_duration=min_stroke_duration,
             delay_between_strokes=delay_between_strokes,
         ),
+        "adjacency_status": adjacency_metrics["adjacency_status"],
+        "adjacency_join_count": adjacency_metrics["adjacency_join_count"],
+        "adjacency_precision": adjacency_metrics["adjacency_precision"],
+        "adjacency_recall": adjacency_metrics["adjacency_recall"],
+        "adjacency_f1": adjacency_metrics["adjacency_f1"],
     }
 
 
 def aggregate_records(
     records: list[dict[str, object]],
     methods: tuple[str, ...],
-) -> dict[str, dict[str, dict[str, float]]]:
-    summary: dict[str, dict[str, dict[str, float]]] = {}
+) -> dict[str, dict[str, dict[str, float | str | None]]]:
+    summary: dict[str, dict[str, dict[str, float | str | None]]] = {}
     for method in methods:
         method_records = [record for record in records if record["method"] == method]
         if not method_records:
             raise ValueError(f"No records were produced for {method}")
 
-        method_summary: dict[str, dict[str, float]] = {}
+        method_summary: dict[str, dict[str, float | str | None]] = {}
         for metric in METRICS:
-            values = [float(record[metric]) for record in method_records]
+            raw_values = [
+                record[metric] for record in method_records if record[metric] is not None
+            ]
+            if not raw_values:
+                method_summary[metric] = {
+                    "mean": None,
+                    "median": None,
+                    "minimum": None,
+                    "maximum": None,
+                }
+                continue
+
+            if all(isinstance(v, str) for v in raw_values):
+                from collections import Counter
+
+                mode_value, _ = Counter(raw_values).most_common(1)[0]
+                method_summary[metric] = {
+                    "mean": mode_value,
+                    "median": mode_value,
+                    "minimum": mode_value,
+                    "maximum": mode_value,
+                }
+                continue
+
+            values = [float(v) for v in raw_values]
             method_summary[metric] = {
                 "mean": float(fmean(values)),
                 "median": float(median(values)),
@@ -453,10 +654,20 @@ def continuity_head_to_head(
         for baseline in baselines:
             wins = ties = losses = 0
             for image in images:
-                reference_value = float(
-                    indexed[(image, reference_method)][metric]
-                )
-                baseline_value = float(indexed[(image, baseline)][metric])
+                ref_record = indexed[(image, reference_method)]
+                base_record = indexed[(image, baseline)]
+                reference_value = ref_record[metric]
+                baseline_value = base_record[metric]
+                if reference_value is None or baseline_value is None:
+                    continue
+                if isinstance(reference_value, str) or isinstance(baseline_value, str):
+                    if reference_value == baseline_value:
+                        ties += 1
+                    else:
+                        losses += 1
+                    continue
+                reference_value = float(reference_value)
+                baseline_value = float(baseline_value)
                 if math.isclose(
                     reference_value,
                     baseline_value,
@@ -481,16 +692,22 @@ def continuity_head_to_head(
     return comparisons
 
 
-def format_metric_value(metric: str, value: float) -> str:
+def format_metric_value(metric: str, value: float | str | None) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, str):
+        return value
     if metric == "branch_join_rate":
         return f"{value:.2%}"
+    if metric == "adjacency_join_count":
+        return f"{int(value):,}"
     if "count" in metric or metric == "token_length":
         return f"{value:,.2f}"
     return f"{value:,.2f}"
 
 
 def print_macro_means(
-    summary: dict[str, dict[str, dict[str, float]]],
+    summary: dict[str, dict[str, dict[str, float | None]]],
     methods: tuple[str, ...],
 ) -> None:
     print("\nMacro mean across evaluated sketches")
@@ -502,7 +719,13 @@ def print_macro_means(
     for metric, specification in METRICS.items():
         values = [summary[method][metric]["mean"] for method in methods]
         line = f"{specification['label']:<45}"
-        line += "".join(f"{v:>15.4f}" for v in values)
+        for v in values:
+            if v is None:
+                line += f"{'—':>15}"
+            elif isinstance(v, str):
+                line += f"{v:>15}"
+            else:
+                line += f"{v:>15.4f}"
         print(line)
 
 
@@ -557,20 +780,36 @@ def write_markdown_summary(
 
     methods = tuple(configuration["methods"])
     for metric, specification in METRICS.items():
-        values = {
-            method: float(summary[method][metric]["mean"])
-            for method in methods
-        }
+        values: dict[str, float | str | None] = {}
+        for method in methods:
+            mean = summary[method][metric]["mean"]
+            values[method] = mean
+
+        if any(isinstance(v, str) for v in values.values() if v is not None):
+            cells = []
+            for method in methods:
+                value = values[method]
+                cells.append(format_metric_value(metric, value))
+            lines.append(
+                f"| {specification['label']} | {specification['direction'].title()} | "
+                + " | ".join(cells)
+                + " |"
+            )
+            continue
+
+        valid_values = {m: v for m, v in values.items() if v is not None}
         best = (
-            min(values.values())
-            if specification["direction"] == "lower"
-            else max(values.values())
+            min(valid_values.values())
+            if specification["direction"] == "lower" and valid_values
+            else max(valid_values.values())
+            if valid_values
+            else None
         )
         cells = []
         for method in methods:
             value = values[method]
             rendered = format_metric_value(metric, value)
-            if math.isclose(value, best, rel_tol=0.0, abs_tol=1e-12):
+            if value is not None and best is not None and math.isclose(value, best, rel_tol=0.0, abs_tol=1e-12):
                 rendered = f"**{rendered}**"
             cells.append(rendered)
         lines.append(

@@ -83,6 +83,26 @@ METRICS = {
         "label": "Modeled drawing duration",
         "direction": "lower",
     },
+    "adjacency_status": {
+        "label": "Adjacency status",
+        "direction": "higher",
+    },
+    "adjacency_join_count": {
+        "label": "Adjacency join count",
+        "direction": "higher",
+    },
+    "adjacency_precision": {
+        "label": "Adjacency precision",
+        "direction": "higher",
+    },
+    "adjacency_recall": {
+        "label": "Adjacency recall",
+        "direction": "higher",
+    },
+    "adjacency_f1": {
+        "label": "Adjacency F1",
+        "direction": "higher",
+    },
 }
 CORE_METRICS = (
     "output_stroke_count",
@@ -91,6 +111,10 @@ CORE_METRICS = (
     "output_point_count",
     "token_length",
     "modeled_drawing_duration_seconds",
+    "adjacency_join_count",
+    "adjacency_precision",
+    "adjacency_recall",
+    "adjacency_f1",
 )
 
 
@@ -243,11 +267,20 @@ def configure_publication_style() -> None:
     )
 
 
-def metric_mean(report: dict[str, Any], method: str, metric: str) -> float:
-    return float(report["summary"][method][metric]["mean"])
+def metric_mean(report: dict[str, Any], method: str, metric: str) -> float | str | None:
+    mean = report["summary"][method][metric]["mean"]
+    if mean is None:
+        return None
+    if isinstance(mean, str):
+        return mean
+    return float(mean)
 
 
-def format_value(metric: str, value: float) -> str:
+def format_value(metric: str, value: float | str | None) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, str):
+        return value
     if metric == "branch_join_rate":
         return f"{value:.1%}"
     if abs(value) >= 1000:
@@ -267,8 +300,13 @@ def axis_number_formatter(value: float, _position: int) -> str:
     return f"{value:.1f}"
 
 
-def is_best(value: float, values: list[float], direction: str) -> bool:
-    best = min(values) if direction == "lower" else max(values)
+def is_best(value: float | None, values: list[float | None], direction: str) -> bool:
+    if value is None:
+        return False
+    valid_values = [v for v in values if v is not None]
+    if not valid_values:
+        return False
+    best = min(valid_values) if direction == "lower" else max(valid_values)
     return math.isclose(value, best, rel_tol=0.0, abs_tol=1e-12)
 
 
@@ -315,35 +353,58 @@ def build_executive_dashboard(
     main_title: str,
 ) -> dict[str, Any]:
     methods = active_methods(report)
-    figure, axes = plt.subplots(2, 3, figsize=(17, 10))
+    metrics = list(CORE_METRICS)
+    n_cols = math.ceil(math.sqrt(len(metrics)))
+    n_rows = math.ceil(len(metrics) / n_cols)
+    figure, axes = plt.subplots(n_rows, n_cols, figsize=(17, 10))
     axes_flat = axes.ravel()
 
-    for axis, metric in zip(axes_flat, CORE_METRICS):
+    for axis, metric in zip(axes_flat, metrics):
         specification = METRICS[metric]
         values = [metric_mean(report, method, metric) for method in methods]
         positions = np.arange(len(methods))
+
+        valid_positions = [
+            (i, v) for i, v in zip(positions, values) if v is not None
+        ]
+        if not valid_positions:
+            axis.text(
+                0.5, 0.5, "no data",
+                ha="center", va="center", transform=axis.transAxes,
+                fontsize=10, color="#64748b",
+            )
+            axis.set_title(
+                f"{specification['label']}\n{specification['direction'].title()} is better",
+                loc="left", pad=10,
+            )
+            axis.spines["top"].set_visible(False)
+            axis.spines["right"].set_visible(False)
+            continue
+
+        valid_pos_vals = [v for _, v in valid_positions]
+        valid_pos_idx = [i for i, _ in valid_positions]
+
         bars = axis.barh(
-            positions,
-            values,
-            color=[METHOD_COLORS[method] for method in methods],
+            valid_pos_idx,
+            valid_pos_vals,
+            color=[METHOD_COLORS[methods[i]] for i in valid_pos_idx],
             height=0.62,
             alpha=0.94,
         )
-        axis.set_yticks(positions, [METHOD_LABELS[method] for method in methods])
+        axis.set_yticks(valid_pos_idx, [METHOD_LABELS[methods[i]] for i in valid_pos_idx])
         axis.invert_yaxis()
         axis.set_title(
             f"{specification['label']}\n{specification['direction'].title()} is better",
-            loc="left",
-            pad=10,
+            loc="left", pad=10,
         )
         axis.grid(axis="x")
         axis.grid(axis="y", visible=False)
         axis.set_axisbelow(True)
         axis.xaxis.set_major_formatter(FuncFormatter(axis_number_formatter))
-        maximum = max(values)
+        maximum = max(valid_pos_vals)
         axis.set_xlim(0, maximum * 1.22 if maximum > 0 else 1.0)
 
-        for bar, value in zip(bars, values):
+        for bar, value in zip(bars, valid_pos_vals):
             if is_best(value, values, specification["direction"]):
                 bar.set_edgecolor("#0F172A")
                 bar.set_linewidth(1.8)
@@ -354,13 +415,14 @@ def build_executive_dashboard(
                 va="center",
                 ha="left",
                 fontsize=9,
-                fontweight="bold" if is_best(
-                    value, values, specification["direction"]
-                ) else "normal",
+                fontweight="bold" if is_best(value, values, specification["direction"]) else "normal",
             )
 
         axis.spines["top"].set_visible(False)
         axis.spines["right"].set_visible(False)
+
+    for unused_axis in axes_flat[len(metrics):]:
+        unused_axis.set_visible(False)
 
     figure.suptitle(main_title, fontsize=22, fontweight="bold", x=0.055, ha="left")
     figure.text(0.055, 0.935, subtitle(report), fontsize=10.5, color="#475569")
@@ -376,7 +438,7 @@ def build_executive_dashboard(
         right=0.98,
         top=0.87,
         bottom=0.09,
-        hspace=0.45,
+        hspace=0.50,
         wspace=0.42,
     )
     return save_figure(
@@ -389,9 +451,13 @@ def build_executive_dashboard(
     )
 
 
-def relative_improvement(continuity: float, baseline: float, direction: str) -> float:
+def relative_improvement(
+    continuity: float | None, baseline: float | None, direction: str
+) -> float | None:
+    if continuity is None or baseline is None:
+        return None
     if math.isclose(baseline, 0.0, rel_tol=0.0, abs_tol=1e-12):
-        return float("nan")
+        return None
     if direction == "lower":
         return (baseline - continuity) / abs(baseline) * 100.0
     return (continuity - baseline) / abs(baseline) * 100.0
@@ -414,37 +480,39 @@ def build_relative_improvement_chart(
 
     all_values: list[float] = []
     for baseline_index, baseline in enumerate(baselines):
-        improvements = []
-        for metric in CORE_METRICS:
-            improvements.append(
-                relative_improvement(
-                    metric_mean(report, ref, metric),
-                    metric_mean(report, baseline, metric),
-                    METRICS[metric]["direction"],
+            improvements: list[float | None] = []
+            for metric in CORE_METRICS:
+                improvements.append(
+                    relative_improvement(
+                        metric_mean(report, ref, metric),
+                        metric_mean(report, baseline, metric),
+                        METRICS[metric]["direction"],
+                    )
                 )
+            finite_values = [v for v in improvements if v is not None and math.isfinite(v)]
+            all_values.extend(finite_values)
+            offsets = positions + (baseline_index - (len(baselines) - 1) / 2.0) * bar_height
+            bar_heights = [0.0 if v is None else v for v in improvements]
+            bars = axis.barh(
+                offsets,
+                bar_heights,
+                height=bar_height * 0.86,
+                color=METHOD_COLORS[baseline],
+                label=f"vs {METHOD_LABELS[baseline]}",
+                alpha=0.94,
             )
-        all_values.extend(value for value in improvements if math.isfinite(value))
-        offsets = positions + (baseline_index - (len(baselines) - 1) / 2.0) * bar_height
-        bars = axis.barh(
-            offsets,
-            improvements,
-            height=bar_height * 0.86,
-            color=METHOD_COLORS[baseline],
-            label=f"vs {METHOD_LABELS[baseline]}",
-            alpha=0.94,
-        )
-        for bar, value in zip(bars, improvements):
-            if not math.isfinite(value):
-                continue
-            axis.text(
-                value + (1.2 if value >= 0 else -1.2),
-                bar.get_y() + bar.get_height() / 2,
-                f"{value:+.1f}%",
-                va="center",
-                ha="left" if value >= 0 else "right",
-                fontsize=9,
-                fontweight="semibold",
-            )
+            for bar, value in zip(bars, improvements):
+                if value is None or not math.isfinite(value):
+                    continue
+                axis.text(
+                    value + (1.2 if value >= 0 else -1.2),
+                    bar.get_y() + bar.get_height() / 2,
+                    f"{value:+.1f}%",
+                    va="center",
+                    ha="left" if value >= 0 else "right",
+                    fontsize=9,
+                    fontweight="semibold",
+                )
 
     axis.axvline(0, color="#0F172A", linewidth=1.2)
     axis.set_yticks(
@@ -589,21 +657,43 @@ def build_distribution_panels(
     main_title: str,
 ) -> dict[str, Any]:
     methods = active_methods(report)
-    figure, axes = plt.subplots(2, 3, figsize=(17, 10))
+    metrics = list(CORE_METRICS)
+    n_cols = math.ceil(math.sqrt(len(metrics)))
+    n_rows = math.ceil(len(metrics) / n_cols)
+    figure, axes = plt.subplots(n_rows, n_cols, figsize=(17, 10))
     axes_flat = axes.ravel()
     records = report["per_sketch"]
     random_generator = np.random.default_rng(42)
 
-    for axis, metric in zip(axes_flat, CORE_METRICS):
-        values_by_method = [
-            [
+    for axis, metric in zip(axes_flat, metrics):
+        values_by_method: list[list[float]] = []
+        valid_method_indices: list[int] = []
+        for method_index, method in enumerate(methods):
+            method_values = [
                 float(record[metric])
                 for record in records
-                if record["method"] == method
+                if record["method"] == method and record[metric] is not None
             ]
-            for method in methods
-        ]
-        positions = np.arange(len(methods))
+            if method_values:
+                values_by_method.append(method_values)
+                valid_method_indices.append(method_index)
+
+        if not values_by_method:
+            axis.text(
+                0.5, 0.5, "no data",
+                ha="center", va="center", transform=axis.transAxes,
+                fontsize=10, color="#64748b",
+            )
+            specification = METRICS[metric]
+            axis.set_title(
+                f"{specification['label']}\n{specification['direction'].title()} is better",
+                loc="left", pad=10,
+            )
+            axis.spines["top"].set_visible(False)
+            axis.spines["right"].set_visible(False)
+            continue
+
+        positions = np.arange(len(valid_method_indices))
         boxplot = axis.boxplot(
             values_by_method,
             positions=positions,
@@ -621,14 +711,15 @@ def build_distribution_panels(
             whiskerprops={"color": "#64748B", "linewidth": 1.1},
             capprops={"color": "#64748B", "linewidth": 1.1},
         )
-        for patch, method in zip(boxplot["boxes"], methods):
+        valid_methods = [methods[i] for i in valid_method_indices]
+        for patch, method in zip(boxplot["boxes"], valid_methods):
             patch.set_facecolor(METHOD_COLORS[method])
             patch.set_alpha(0.60)
             patch.set_edgecolor(METHOD_COLORS[method])
             patch.set_linewidth(1.4)
 
         for method_index, (method, values) in enumerate(
-            zip(methods, values_by_method)
+            zip(valid_methods, values_by_method)
         ):
             jitter = random_generator.normal(0.0, 0.035, size=len(values))
             axis.scatter(
@@ -650,7 +741,7 @@ def build_distribution_panels(
         )
         axis.set_xticks(
             positions,
-            [METHOD_LABELS[method] for method in methods],
+            [METHOD_LABELS[method] for method in valid_methods],
             rotation=18,
             ha="right",
         )
@@ -660,6 +751,9 @@ def build_distribution_panels(
         axis.set_axisbelow(True)
         axis.spines["top"].set_visible(False)
         axis.spines["right"].set_visible(False)
+
+    for unused_axis in axes_flat[len(metrics):]:
+        unused_axis.set_visible(False)
 
     figure.suptitle(
         f"{main_title}: Per-Sketch Distributions",
