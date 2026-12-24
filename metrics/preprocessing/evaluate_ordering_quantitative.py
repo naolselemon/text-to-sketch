@@ -733,6 +733,51 @@ def markdown_escape(value: object) -> str:
     return str(value).replace("|", "\\|").replace("\n", " ")
 
 
+def _metric_mean(
+    summary: dict[str, dict[str, dict[str, Any]]],
+    method: str,
+    metric: str,
+) -> float | str | None:
+
+    entry = (summary.get(method) or {}).get(metric)
+    if not isinstance(entry, dict):
+        return None
+    mean = entry.get("mean")
+    if mean is None:
+        return None
+    if isinstance(mean, str):
+        return mean
+    return float(mean)
+
+
+def _head_to_head_counts(
+    head_to_head: dict[str, dict[str, dict[str, int]]],
+    metric: str,
+    baseline: str,
+) -> tuple[int, int, int] | None:
+
+    per_metric = head_to_head.get(metric)
+    if not isinstance(per_metric, dict):
+        return None
+    comparison = per_metric.get(baseline)
+    if not isinstance(comparison, dict):
+        return None
+
+    def _pick(*names: str) -> int | None:
+        for name in names:
+            if name in comparison:
+                value = comparison[name]
+                return None if value is None else int(value)
+        return None
+
+    wins = _pick("reference_wins", "continuity_wins")
+    losses = _pick("reference_losses", "continuity_losses")
+    ties = _pick("ties", "continuity_ties")
+    if wins is None or losses is None:
+        return None
+    return wins, (0 if ties is None else ties), losses
+
+
 def write_markdown_summary(
     path: Path,
     report: dict[str, object],
@@ -782,7 +827,7 @@ def write_markdown_summary(
     for metric, specification in METRICS.items():
         values: dict[str, float | str | None] = {}
         for method in methods:
-            mean = summary[method][metric]["mean"]
+            mean = _metric_mean(summary, method, metric)
             values[method] = mean
 
         if any(isinstance(v, str) for v in values.values() if v is not None):
@@ -833,12 +878,16 @@ def write_markdown_summary(
     )
     for metric, specification in METRICS.items():
         for baseline in baselines:
-            comparison = head_to_head[metric][baseline]
+            counts = _head_to_head_counts(head_to_head, metric, baseline)
+            if counts is None:
+                lines.append(
+                    f"| {specification['label']} | {METHOD_LABELS[baseline]} | — | — | — |"
+                )
+                continue
+            wins, ties, losses = counts
             lines.append(
                 f"| {specification['label']} | {METHOD_LABELS[baseline]} | "
-                f"{comparison['reference_wins']} | "
-                f"{comparison['ties']} | "
-                f"{comparison['reference_losses']} |"
+                f"{wins} | {ties} | {losses} |"
             )
 
     skipped = report["skipped_images"]

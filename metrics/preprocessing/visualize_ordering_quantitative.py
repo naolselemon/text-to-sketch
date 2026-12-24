@@ -201,6 +201,66 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
+def _head_to_head_counts(
+    report: dict[str, Any], metric: str, baseline: str
+) -> tuple[int, int, int] | None:
+
+    per_metric = report.get("continuity_head_to_head") or {}
+    comparisons = per_metric.get(metric)
+    if not isinstance(comparisons, dict):
+        return None
+    comparison = comparisons.get(baseline)
+    if not isinstance(comparison, dict):
+        return None
+
+    def _pick(*names: str) -> int | None:
+        for name in names:
+            if name in comparison:
+                value = comparison[name]
+                return None if value is None else int(value)
+        return None
+
+    wins = _pick("reference_wins", "continuity_wins")
+    losses = _pick("reference_losses", "continuity_losses")
+    ties = _pick("ties", "continuity_ties")
+    if wins is None or losses is None:
+        return None
+    return wins, (0 if ties is None else ties), losses
+
+
+def _normalize_report(report: dict[str, Any]) -> dict[str, Any]:
+
+    summary = report.get("summary") or {}
+    for method, metrics in summary.items():
+        if not isinstance(metrics, dict):
+            continue
+        for metric in METRICS:
+            if metric not in metrics:
+                metrics[metric] = {
+                    "maximum": None,
+                    "mean": None,
+                    "median": None,
+                    "minimum": None,
+                }
+
+    head_to_head = report.get("continuity_head_to_head")
+    if isinstance(head_to_head, dict):
+        for metric, comparisons in list(head_to_head.items()):
+            if not isinstance(comparisons, dict):
+                continue
+            for baseline, comparison in list(comparisons.items()):
+                if not isinstance(comparison, dict):
+                    continue
+                for new_name, legacy_name in (
+                    ("reference_wins", "continuity_wins"),
+                    ("reference_losses", "continuity_losses"),
+                ):
+                    if new_name not in comparison and legacy_name in comparison:
+                        comparison[new_name] = comparison[legacy_name]
+                comparison.setdefault("ties", 0)
+    return report
+
+
 def load_report(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(f"Evaluation report not found: {path}")
@@ -221,20 +281,8 @@ def load_report(path: Path) -> dict[str, Any]:
     missing_methods = [m for m in active_methods(report) if m not in report["summary"]]
     if missing_methods:
         raise ValueError(f"Evaluation summary is missing methods: {missing_methods}")
-    ref = reference_method_for(report, active_methods(report))
-    for metric in METRICS:
-        for method in active_methods(report):
-            if metric not in report["summary"][method]:
-                raise ValueError(f"Summary for {method} is missing metric: {metric}")
-        baselines = active_baselines(report, active_methods(report))
-        for baseline in baselines:
-            if (
-                metric not in report["continuity_head_to_head"]
-                or baseline not in report["continuity_head_to_head"][metric]
-            ):
-                raise ValueError(
-                    f"Head-to-head results are missing metric {metric} for baseline {baseline}"
-                )
+
+    _normalize_report(report)
     if not report["per_sketch"]:
         raise ValueError("Evaluation report contains no per-sketch records")
     return report
@@ -268,7 +316,14 @@ def configure_publication_style() -> None:
 
 
 def metric_mean(report: dict[str, Any], method: str, metric: str) -> float | str | None:
-    mean = report["summary"][method][metric]["mean"]
+    metrics = report.get("summary") or {}
+    method_metrics = metrics.get(method)
+    if not isinstance(method_metrics, dict):
+        return None
+    entry = method_metrics.get(metric)
+    if not isinstance(entry, dict):
+        return None
+    mean = entry.get("mean")
     if mean is None:
         return None
     if isinstance(mean, str):
@@ -573,10 +628,12 @@ def build_head_to_head_matrix(
     for row_index, metric in enumerate(metric_names):
         row_annotations = []
         for column_index, baseline in enumerate(baselines):
-            comparison = report["continuity_head_to_head"][metric][baseline]
-            wins = int(comparison["reference_wins"])
-            ties = int(comparison["ties"])
-            losses = int(comparison["reference_losses"])
+            counts = _head_to_head_counts(report, metric, baseline)
+            if counts is None:
+                matrix[row_index, column_index] = np.nan
+                row_annotations.append("—")
+                continue
+            wins, ties, losses = counts
             total = wins + ties + losses
             matrix[row_index, column_index] = wins / total if total else 0.0
             row_annotations.append(f"{wins}W / {ties}T / {losses}L")
@@ -672,7 +729,7 @@ def build_distribution_panels(
             method_values = [
                 float(record[metric])
                 for record in records
-                if record["method"] == method and record[metric] is not None
+                if record.get("method") == method and record.get(metric) is not None
             ]
             if method_values:
                 values_by_method.append(method_values)
