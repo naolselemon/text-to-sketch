@@ -207,7 +207,7 @@ class ContinuityHeadToHeadTest(unittest.TestCase):
         comparisons = continuity_head_to_head(records, methods, reference_method)
 
         baselines = [m for m in methods if m != reference_method]
-        for metric in METRICS:
+        for metric in (m for m in METRICS if not METRICS[m].get("categorical")):
             for baseline in baselines:
                 self.assertIn(baseline, comparisons[metric])
                 comparison = comparisons[metric][baseline]
@@ -234,7 +234,7 @@ class ContinuityHeadToHeadTest(unittest.TestCase):
         comparisons = continuity_head_to_head(records, methods, reference_method)
 
         baselines = [m for m in methods if m != reference_method]
-        for metric in METRICS:
+        for metric in (m for m in METRICS if not METRICS[m].get("categorical")):
             self.assertEqual(set(comparisons[metric].keys()), set(baselines))
 
 

@@ -105,6 +105,7 @@ METRICS = {
     "adjacency_status": {
         "label": "Adjacency status",
         "direction": "higher",
+        "categorical": True,
     },
     "adjacency_join_count": {
         "label": "Adjacency join count",
@@ -649,6 +650,8 @@ def continuity_head_to_head(
     comparisons: dict[str, dict[str, dict[str, int]]] = {}
 
     for metric, specification in METRICS.items():
+        if specification.get("categorical"):
+            continue
         direction = specification["direction"]
         metric_comparisons: dict[str, dict[str, int]] = {}
         for baseline in baselines:
@@ -659,12 +662,6 @@ def continuity_head_to_head(
                 reference_value = ref_record[metric]
                 baseline_value = base_record[metric]
                 if reference_value is None or baseline_value is None:
-                    continue
-                if isinstance(reference_value, str) or isinstance(baseline_value, str):
-                    if reference_value == baseline_value:
-                        ties += 1
-                    else:
-                        losses += 1
                     continue
                 reference_value = float(reference_value)
                 baseline_value = float(baseline_value)
@@ -877,6 +874,8 @@ def write_markdown_summary(
         ]
     )
     for metric, specification in METRICS.items():
+        if specification.get("categorical"):
+            continue
         for baseline in baselines:
             counts = _head_to_head_counts(head_to_head, metric, baseline)
             if counts is None:

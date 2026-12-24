@@ -86,6 +86,7 @@ METRICS = {
     "adjacency_status": {
         "label": "Adjacency status",
         "direction": "higher",
+        "categorical": True,
     },
     "adjacency_join_count": {
         "label": "Adjacency join count",
@@ -621,7 +622,7 @@ def build_head_to_head_matrix(
     methods = active_methods(report)
     ref = reference_method_for(report, methods)
     baselines = active_baselines(report, methods)
-    metric_names = list(METRICS)
+    metric_names = [m for m in METRICS if not METRICS[m].get("categorical")]
     matrix = np.zeros((len(metric_names), len(baselines)), dtype=float)
     annotations: list[list[str]] = []
 
