@@ -2,45 +2,40 @@
   "figures": [
     {
       "files": [
-        "metrics\\preprocessing\\5_method_comparison\\01_executive_dashboard.png",
-        "metrics\\preprocessing\\5_method_comparison\\01_executive_dashboard.pdf"
+        "metrics\\preprocessing\\5_method_comparison\\01_executive_dashboard.png"
       ],
       "id": "01_executive_dashboard",
       "title": "Executive metric dashboard"
     },
     {
       "files": [
-        "metrics\\preprocessing\\5_method_comparison\\02_relative_improvement.png",
-        "metrics\\preprocessing\\5_method_comparison\\02_relative_improvement.pdf"
+        "metrics\\preprocessing\\5_method_comparison\\02_relative_improvement.png"
       ],
       "id": "02_relative_improvement",
       "title": "Relative improvement against each baseline"
     },
     {
       "files": [
-        "metrics\\preprocessing\\5_method_comparison\\03_head_to_head_matrix.png",
-        "metrics\\preprocessing\\5_method_comparison\\03_head_to_head_matrix.pdf"
+        "metrics\\preprocessing\\5_method_comparison\\03_head_to_head_matrix.png"
       ],
       "id": "03_head_to_head_matrix",
       "title": "Per-sketch head-to-head consistency matrix"
     },
     {
       "files": [
-        "metrics\\preprocessing\\5_method_comparison\\04_per_sketch_distributions.png",
-        "metrics\\preprocessing\\5_method_comparison\\04_per_sketch_distributions.pdf"
+        "metrics\\preprocessing\\5_method_comparison\\04_per_sketch_distributions.png"
       ],
       "id": "04_per_sketch_distributions",
       "title": "Per-sketch metric distributions"
     }
   ],
   "formats": [
-    "png",
-    "pdf"
+    "png"
   ],
   "images_evaluated": 2,
   "matplotlib_version": "3.11.2",
   "numpy_version": "2.5.5",
   "output_directory": "metrics\\preprocessing\\5_method_comparison",
-  "png_dpi": 150,
+  "png_dpi": 240,
   "source_report": "metrics\\preprocessing\\5_method_comparison\\report.json"
 }

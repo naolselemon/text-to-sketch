@@ -111,28 +111,6 @@
         "ties": 0
       }
     },
-    "adjacency_status": {
-      "continuity_greedy": {
-        "reference_losses": 2,
-        "reference_wins": 0,
-        "ties": 0
-      },
-      "directional_bias": {
-        "reference_losses": 2,
-        "reference_wins": 0,
-        "ties": 0
-      },
-      "nn_greedy": {
-        "reference_losses": 2,
-        "reference_wins": 0,
-        "ties": 0
-      },
-      "tsp": {
-        "reference_losses": 2,
-        "reference_wins": 0,
-        "ties": 0
-      }
-    },
     "branch_join_count": {
       "continuity_greedy": {
         "reference_losses": 2,
@@ -417,6 +395,7 @@
       "label": "Adjacency recall"
     },
     "adjacency_status": {
+      "categorical": true,
       "direction": "higher",
       "label": "Adjacency status"
     },

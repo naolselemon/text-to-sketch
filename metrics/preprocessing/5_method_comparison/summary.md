@@ -92,10 +92,6 @@ Wins and losses are counted per sketch from Continuity-topology's perspective.
 | Modeled drawing duration (s) | Directional bias | 2 | 0 | 0 |
 | Modeled drawing duration (s) | NN-greedy | 2 | 0 | 0 |
 | Modeled drawing duration (s) | TSP | 2 | 0 | 0 |
-| Adjacency status | Continuity-greedy | 0 | 0 | 2 |
-| Adjacency status | Directional bias | 0 | 0 | 2 |
-| Adjacency status | NN-greedy | 0 | 0 | 2 |
-| Adjacency status | TSP | 0 | 0 | 2 |
 | Adjacency join count | Continuity-greedy | 0 | 0 | 0 |
 | Adjacency join count | Directional bias | 2 | 0 | 0 |
 | Adjacency join count | NN-greedy | 2 | 0 | 0 |
