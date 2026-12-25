@@ -17,10 +17,10 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.ticker import FuncFormatter, PercentFormatter
 
-METHODS = ("continuity_greedy", "outer_to_inner", "directional_bias", "nn_greedy", "tsp")
-BASELINES = METHODS[1:]
+METHODS = ("continuity_greedy", "continuity_topology", "outer_to_inner", "directional_bias", "nn_greedy", "tsp")
 METHOD_LABELS = {
     "continuity_greedy": "Continuity-greedy",
+    "continuity_topology": "Continuity-topology",
     "outer_to_inner": "Outer-to-inner",
     "directional_bias": "Directional bias",
     "nn_greedy": "NN-greedy",
@@ -28,6 +28,7 @@ METHOD_LABELS = {
 }
 METHOD_COLORS = {
     "continuity_greedy": "#0072B2",
+    "continuity_topology": "#56B4E9",
     "outer_to_inner": "#D55E00",
     "directional_bias": "#E69F00",
     "nn_greedy": "#009E73",
@@ -82,6 +83,27 @@ METRICS = {
         "label": "Modeled drawing duration",
         "direction": "lower",
     },
+    "adjacency_status": {
+        "label": "Adjacency status",
+        "direction": "higher",
+        "categorical": True,
+    },
+    "adjacency_join_count": {
+        "label": "Adjacency join count",
+        "direction": "higher",
+    },
+    "adjacency_precision": {
+        "label": "Adjacency precision",
+        "direction": "higher",
+    },
+    "adjacency_recall": {
+        "label": "Adjacency recall",
+        "direction": "higher",
+    },
+    "adjacency_f1": {
+        "label": "Adjacency F1",
+        "direction": "higher",
+    },
 }
 CORE_METRICS = (
     "output_stroke_count",
@@ -90,7 +112,54 @@ CORE_METRICS = (
     "output_point_count",
     "token_length",
     "modeled_drawing_duration_seconds",
+    "adjacency_join_count",
+    "adjacency_precision",
+    "adjacency_recall",
+    "adjacency_f1",
 )
+
+
+def active_methods(report: dict[str, Any]) -> tuple[str, ...]:
+    """Return the active method order from the report configuration.
+
+    Falls back to the module-level METHODS for older reports that did not
+    record the selected methods in configuration.
+    """
+
+    config = report.get("configuration", {})
+    methods = config.get("methods")
+    if methods:
+        return tuple(methods)
+    return METHODS
+
+
+def reference_method_for(
+    report: dict[str, Any], methods: tuple[str, ...]
+) -> str:
+    """Return the reference method from the report configuration.
+
+    Falls back to continuity_topology when available, otherwise the first
+    active method, for older reports that did not record it.
+    """
+
+    config = report.get("configuration", {})
+    ref = config.get("reference_method")
+    if ref and ref in methods:
+        return ref
+    if "continuity_topology" in methods:
+        return "continuity_topology"
+    return methods[0]
+
+
+def active_baselines(
+    report: dict[str, Any], methods: tuple[str, None] | None = None
+) -> tuple[str, ...]:
+    """Return the baseline methods (all active methods except the reference)."""
+
+    if methods is None:
+        methods = active_methods(report)
+    ref = reference_method_for(report, methods)
+    return tuple(m for m in methods if m != ref)
 
 
 def parse_args() -> argparse.Namespace:
@@ -133,6 +202,66 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
+def _head_to_head_counts(
+    report: dict[str, Any], metric: str, baseline: str
+) -> tuple[int, int, int] | None:
+
+    per_metric = report.get("continuity_head_to_head") or {}
+    comparisons = per_metric.get(metric)
+    if not isinstance(comparisons, dict):
+        return None
+    comparison = comparisons.get(baseline)
+    if not isinstance(comparison, dict):
+        return None
+
+    def _pick(*names: str) -> int | None:
+        for name in names:
+            if name in comparison:
+                value = comparison[name]
+                return None if value is None else int(value)
+        return None
+
+    wins = _pick("reference_wins", "continuity_wins")
+    losses = _pick("reference_losses", "continuity_losses")
+    ties = _pick("ties", "continuity_ties")
+    if wins is None or losses is None:
+        return None
+    return wins, (0 if ties is None else ties), losses
+
+
+def _normalize_report(report: dict[str, Any]) -> dict[str, Any]:
+
+    summary = report.get("summary") or {}
+    for method, metrics in summary.items():
+        if not isinstance(metrics, dict):
+            continue
+        for metric in METRICS:
+            if metric not in metrics:
+                metrics[metric] = {
+                    "maximum": None,
+                    "mean": None,
+                    "median": None,
+                    "minimum": None,
+                }
+
+    head_to_head = report.get("continuity_head_to_head")
+    if isinstance(head_to_head, dict):
+        for metric, comparisons in list(head_to_head.items()):
+            if not isinstance(comparisons, dict):
+                continue
+            for baseline, comparison in list(comparisons.items()):
+                if not isinstance(comparison, dict):
+                    continue
+                for new_name, legacy_name in (
+                    ("reference_wins", "continuity_wins"),
+                    ("reference_losses", "continuity_losses"),
+                ):
+                    if new_name not in comparison and legacy_name in comparison:
+                        comparison[new_name] = comparison[legacy_name]
+                comparison.setdefault("ties", 0)
+    return report
+
+
 def load_report(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(f"Evaluation report not found: {path}")
@@ -150,15 +279,11 @@ def load_report(path: Path) -> dict[str, Any]:
     if missing:
         raise ValueError(f"Evaluation report is missing keys: {sorted(missing)}")
 
-    missing_methods = [m for m in METHODS if m not in report["summary"]]
+    missing_methods = [m for m in active_methods(report) if m not in report["summary"]]
     if missing_methods:
         raise ValueError(f"Evaluation summary is missing methods: {missing_methods}")
-    for metric in METRICS:
-        for method in METHODS:
-            if metric not in report["summary"][method]:
-                raise ValueError(f"Summary for {method} is missing metric: {metric}")
-        if metric not in report["continuity_head_to_head"]:
-            raise ValueError(f"Head-to-head results are missing metric: {metric}")
+
+    _normalize_report(report)
     if not report["per_sketch"]:
         raise ValueError("Evaluation report contains no per-sketch records")
     return report
@@ -191,11 +316,27 @@ def configure_publication_style() -> None:
     )
 
 
-def metric_mean(report: dict[str, Any], method: str, metric: str) -> float:
-    return float(report["summary"][method][metric]["mean"])
+def metric_mean(report: dict[str, Any], method: str, metric: str) -> float | str | None:
+    metrics = report.get("summary") or {}
+    method_metrics = metrics.get(method)
+    if not isinstance(method_metrics, dict):
+        return None
+    entry = method_metrics.get(metric)
+    if not isinstance(entry, dict):
+        return None
+    mean = entry.get("mean")
+    if mean is None:
+        return None
+    if isinstance(mean, str):
+        return mean
+    return float(mean)
 
 
-def format_value(metric: str, value: float) -> str:
+def format_value(metric: str, value: float | str | None) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, str):
+        return value
     if metric == "branch_join_rate":
         return f"{value:.1%}"
     if abs(value) >= 1000:
@@ -215,8 +356,13 @@ def axis_number_formatter(value: float, _position: int) -> str:
     return f"{value:.1f}"
 
 
-def is_best(value: float, values: list[float], direction: str) -> bool:
-    best = min(values) if direction == "lower" else max(values)
+def is_best(value: float | None, values: list[float | None], direction: str) -> bool:
+    if value is None:
+        return False
+    valid_values = [v for v in values if v is not None]
+    if not valid_values:
+        return False
+    best = min(valid_values) if direction == "lower" else max(valid_values)
     return math.isclose(value, best, rel_tol=0.0, abs_tol=1e-12)
 
 
@@ -262,35 +408,59 @@ def build_executive_dashboard(
     dpi: int,
     main_title: str,
 ) -> dict[str, Any]:
-    figure, axes = plt.subplots(2, 3, figsize=(17, 10))
+    methods = active_methods(report)
+    metrics = list(CORE_METRICS)
+    n_cols = math.ceil(math.sqrt(len(metrics)))
+    n_rows = math.ceil(len(metrics) / n_cols)
+    figure, axes = plt.subplots(n_rows, n_cols, figsize=(17, 10))
     axes_flat = axes.ravel()
 
-    for axis, metric in zip(axes_flat, CORE_METRICS):
+    for axis, metric in zip(axes_flat, metrics):
         specification = METRICS[metric]
-        values = [metric_mean(report, method, metric) for method in METHODS]
-        positions = np.arange(len(METHODS))
+        values = [metric_mean(report, method, metric) for method in methods]
+        positions = np.arange(len(methods))
+
+        valid_positions = [
+            (i, v) for i, v in zip(positions, values) if v is not None
+        ]
+        if not valid_positions:
+            axis.text(
+                0.5, 0.5, "no data",
+                ha="center", va="center", transform=axis.transAxes,
+                fontsize=10, color="#64748b",
+            )
+            axis.set_title(
+                f"{specification['label']}\n{specification['direction'].title()} is better",
+                loc="left", pad=10,
+            )
+            axis.spines["top"].set_visible(False)
+            axis.spines["right"].set_visible(False)
+            continue
+
+        valid_pos_vals = [v for _, v in valid_positions]
+        valid_pos_idx = [i for i, _ in valid_positions]
+
         bars = axis.barh(
-            positions,
-            values,
-            color=[METHOD_COLORS[method] for method in METHODS],
+            valid_pos_idx,
+            valid_pos_vals,
+            color=[METHOD_COLORS[methods[i]] for i in valid_pos_idx],
             height=0.62,
             alpha=0.94,
         )
-        axis.set_yticks(positions, [METHOD_LABELS[method] for method in METHODS])
+        axis.set_yticks(valid_pos_idx, [METHOD_LABELS[methods[i]] for i in valid_pos_idx])
         axis.invert_yaxis()
         axis.set_title(
             f"{specification['label']}\n{specification['direction'].title()} is better",
-            loc="left",
-            pad=10,
+            loc="left", pad=10,
         )
         axis.grid(axis="x")
         axis.grid(axis="y", visible=False)
         axis.set_axisbelow(True)
         axis.xaxis.set_major_formatter(FuncFormatter(axis_number_formatter))
-        maximum = max(values)
+        maximum = max(valid_pos_vals)
         axis.set_xlim(0, maximum * 1.22 if maximum > 0 else 1.0)
 
-        for bar, value in zip(bars, values):
+        for bar, value in zip(bars, valid_pos_vals):
             if is_best(value, values, specification["direction"]):
                 bar.set_edgecolor("#0F172A")
                 bar.set_linewidth(1.8)
@@ -301,13 +471,14 @@ def build_executive_dashboard(
                 va="center",
                 ha="left",
                 fontsize=9,
-                fontweight="bold" if is_best(
-                    value, values, specification["direction"]
-                ) else "normal",
+                fontweight="bold" if is_best(value, values, specification["direction"]) else "normal",
             )
 
         axis.spines["top"].set_visible(False)
         axis.spines["right"].set_visible(False)
+
+    for unused_axis in axes_flat[len(metrics):]:
+        unused_axis.set_visible(False)
 
     figure.suptitle(main_title, fontsize=22, fontweight="bold", x=0.055, ha="left")
     figure.text(0.055, 0.935, subtitle(report), fontsize=10.5, color="#475569")
@@ -323,7 +494,7 @@ def build_executive_dashboard(
         right=0.98,
         top=0.87,
         bottom=0.09,
-        hspace=0.45,
+        hspace=0.50,
         wspace=0.42,
     )
     return save_figure(
@@ -336,9 +507,13 @@ def build_executive_dashboard(
     )
 
 
-def relative_improvement(continuity: float, baseline: float, direction: str) -> float:
+def relative_improvement(
+    continuity: float | None, baseline: float | None, direction: str
+) -> float | None:
+    if continuity is None or baseline is None:
+        return None
     if math.isclose(baseline, 0.0, rel_tol=0.0, abs_tol=1e-12):
-        return float("nan")
+        return None
     if direction == "lower":
         return (baseline - continuity) / abs(baseline) * 100.0
     return (continuity - baseline) / abs(baseline) * 100.0
@@ -352,43 +527,48 @@ def build_relative_improvement_chart(
     dpi: int,
     main_title: str,
 ) -> dict[str, Any]:
+    methods = active_methods(report)
+    ref = reference_method_for(report, methods)
+    baselines = active_baselines(report, methods)
     figure, axis = plt.subplots(figsize=(14, 8.5))
     positions = np.arange(len(CORE_METRICS))
-    bar_height = 0.8 / max(1, len(BASELINES))
+    bar_height = 0.8 / max(1, len(baselines))
 
     all_values: list[float] = []
-    for baseline_index, baseline in enumerate(BASELINES):
-        improvements = []
-        for metric in CORE_METRICS:
-            improvements.append(
-                relative_improvement(
-                    metric_mean(report, "continuity_greedy", metric),
-                    metric_mean(report, baseline, metric),
-                    METRICS[metric]["direction"],
+    for baseline_index, baseline in enumerate(baselines):
+            improvements: list[float | None] = []
+            for metric in CORE_METRICS:
+                improvements.append(
+                    relative_improvement(
+                        metric_mean(report, ref, metric),
+                        metric_mean(report, baseline, metric),
+                        METRICS[metric]["direction"],
+                    )
                 )
+            finite_values = [v for v in improvements if v is not None and math.isfinite(v)]
+            all_values.extend(finite_values)
+            offsets = positions + (baseline_index - (len(baselines) - 1) / 2.0) * bar_height
+            bar_heights = [0.0 if v is None else v for v in improvements]
+            bars = axis.barh(
+                offsets,
+                bar_heights,
+                height=bar_height * 0.86,
+                color=METHOD_COLORS[baseline],
+                label=f"vs {METHOD_LABELS[baseline]}",
+                alpha=0.94,
             )
-        all_values.extend(value for value in improvements if math.isfinite(value))
-        offsets = positions + (baseline_index - (len(BASELINES) - 1) / 2.0) * bar_height
-        bars = axis.barh(
-            offsets,
-            improvements,
-            height=bar_height * 0.86,
-            color=METHOD_COLORS[baseline],
-            label=f"vs {METHOD_LABELS[baseline]}",
-            alpha=0.94,
-        )
-        for bar, value in zip(bars, improvements):
-            if not math.isfinite(value):
-                continue
-            axis.text(
-                value + (1.2 if value >= 0 else -1.2),
-                bar.get_y() + bar.get_height() / 2,
-                f"{value:+.1f}%",
-                va="center",
-                ha="left" if value >= 0 else "right",
-                fontsize=9,
-                fontweight="semibold",
-            )
+            for bar, value in zip(bars, improvements):
+                if value is None or not math.isfinite(value):
+                    continue
+                axis.text(
+                    value + (1.2 if value >= 0 else -1.2),
+                    bar.get_y() + bar.get_height() / 2,
+                    f"{value:+.1f}%",
+                    va="center",
+                    ha="left" if value >= 0 else "right",
+                    fontsize=9,
+                    fontweight="semibold",
+                )
 
     axis.axvline(0, color="#0F172A", linewidth=1.2)
     axis.set_yticks(
@@ -397,7 +577,9 @@ def build_relative_improvement_chart(
     )
     axis.invert_yaxis()
     axis.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:.0f}%"))
-    axis.set_xlabel("Relative improvement; positive values favor continuity-greedy")
+    axis.set_xlabel(
+        f"Relative improvement; positive values favor {METHOD_LABELS[ref]}"
+    )
     axis.grid(axis="x")
     axis.grid(axis="y", visible=False)
     axis.set_axisbelow(True)
@@ -408,7 +590,7 @@ def build_relative_improvement_chart(
     maximum = max([0.0, *all_values])
     span = max(maximum - minimum, 10.0)
     axis.set_xlim(minimum - span * 0.08, maximum + span * 0.18)
-    axis.legend(loc="lower right", ncol=3)
+    axis.legend(loc="lower right", ncol=max(1, min(3, len(baselines))))
 
     figure.suptitle(
         f"{main_title}: Relative Advantage",
@@ -437,17 +619,22 @@ def build_head_to_head_matrix(
     dpi: int,
     main_title: str,
 ) -> dict[str, Any]:
-    metric_names = list(METRICS)
-    matrix = np.zeros((len(metric_names), len(BASELINES)), dtype=float)
+    methods = active_methods(report)
+    ref = reference_method_for(report, methods)
+    baselines = active_baselines(report, methods)
+    metric_names = [m for m in METRICS if not METRICS[m].get("categorical")]
+    matrix = np.zeros((len(metric_names), len(baselines)), dtype=float)
     annotations: list[list[str]] = []
 
     for row_index, metric in enumerate(metric_names):
         row_annotations = []
-        for column_index, baseline in enumerate(BASELINES):
-            comparison = report["continuity_head_to_head"][metric][baseline]
-            wins = int(comparison["continuity_wins"])
-            ties = int(comparison["ties"])
-            losses = int(comparison["continuity_losses"])
+        for column_index, baseline in enumerate(baselines):
+            counts = _head_to_head_counts(report, metric, baseline)
+            if counts is None:
+                matrix[row_index, column_index] = np.nan
+                row_annotations.append("—")
+                continue
+            wins, ties, losses = counts
             total = wins + ties + losses
             matrix[row_index, column_index] = wins / total if total else 0.0
             row_annotations.append(f"{wins}W / {ties}T / {losses}L")
@@ -460,8 +647,8 @@ def build_head_to_head_matrix(
     figure, axis = plt.subplots(figsize=(12.5, 10))
     image = axis.imshow(matrix, cmap=color_map, vmin=0.0, vmax=1.0, aspect="auto")
     axis.set_xticks(
-        np.arange(len(BASELINES)),
-        [METHOD_LABELS[baseline] for baseline in BASELINES],
+        np.arange(len(baselines)),
+        [METHOD_LABELS[baseline] for baseline in baselines],
     )
     axis.set_yticks(
         np.arange(len(metric_names)),
@@ -483,7 +670,7 @@ def build_head_to_head_matrix(
                 color="white" if value <= 0.20 or value >= 0.75 else "#0F172A",
             )
 
-    axis.set_xticks(np.arange(-0.5, len(BASELINES), 1), minor=True)
+    axis.set_xticks(np.arange(-0.5, len(baselines), 1), minor=True)
     axis.set_yticks(np.arange(-0.5, len(metric_names), 1), minor=True)
     axis.grid(which="minor", color="#FFFFFF", linewidth=2.0)
     axis.tick_params(which="minor", bottom=False, left=False)
@@ -492,7 +679,7 @@ def build_head_to_head_matrix(
 
     color_bar = figure.colorbar(image, ax=axis, fraction=0.035, pad=0.03)
     color_bar.ax.yaxis.set_major_formatter(PercentFormatter(xmax=1.0))
-    color_bar.set_label("Continuity-greedy per-sketch win rate")
+    color_bar.set_label(f"{METHOD_LABELS[ref]} per-sketch win rate")
 
     figure.suptitle(
         f"{main_title}: Head-to-Head Consistency",
@@ -504,7 +691,7 @@ def build_head_to_head_matrix(
     figure.text(
         0.12,
         0.925,
-        "Each cell reports continuity-greedy wins / ties / losses against one baseline.",
+        f"Each cell reports {METHOD_LABELS[ref]} wins / ties / losses against one baseline.",
         fontsize=10.5,
         color="#475569",
     )
@@ -527,21 +714,44 @@ def build_distribution_panels(
     dpi: int,
     main_title: str,
 ) -> dict[str, Any]:
-    figure, axes = plt.subplots(2, 3, figsize=(17, 10))
+    methods = active_methods(report)
+    metrics = list(CORE_METRICS)
+    n_cols = math.ceil(math.sqrt(len(metrics)))
+    n_rows = math.ceil(len(metrics) / n_cols)
+    figure, axes = plt.subplots(n_rows, n_cols, figsize=(17, 10))
     axes_flat = axes.ravel()
     records = report["per_sketch"]
     random_generator = np.random.default_rng(42)
 
-    for axis, metric in zip(axes_flat, CORE_METRICS):
-        values_by_method = [
-            [
+    for axis, metric in zip(axes_flat, metrics):
+        values_by_method: list[list[float]] = []
+        valid_method_indices: list[int] = []
+        for method_index, method in enumerate(methods):
+            method_values = [
                 float(record[metric])
                 for record in records
-                if record["method"] == method
+                if record.get("method") == method and record.get(metric) is not None
             ]
-            for method in METHODS
-        ]
-        positions = np.arange(len(METHODS))
+            if method_values:
+                values_by_method.append(method_values)
+                valid_method_indices.append(method_index)
+
+        if not values_by_method:
+            axis.text(
+                0.5, 0.5, "no data",
+                ha="center", va="center", transform=axis.transAxes,
+                fontsize=10, color="#64748b",
+            )
+            specification = METRICS[metric]
+            axis.set_title(
+                f"{specification['label']}\n{specification['direction'].title()} is better",
+                loc="left", pad=10,
+            )
+            axis.spines["top"].set_visible(False)
+            axis.spines["right"].set_visible(False)
+            continue
+
+        positions = np.arange(len(valid_method_indices))
         boxplot = axis.boxplot(
             values_by_method,
             positions=positions,
@@ -559,14 +769,15 @@ def build_distribution_panels(
             whiskerprops={"color": "#64748B", "linewidth": 1.1},
             capprops={"color": "#64748B", "linewidth": 1.1},
         )
-        for patch, method in zip(boxplot["boxes"], METHODS):
+        valid_methods = [methods[i] for i in valid_method_indices]
+        for patch, method in zip(boxplot["boxes"], valid_methods):
             patch.set_facecolor(METHOD_COLORS[method])
             patch.set_alpha(0.60)
             patch.set_edgecolor(METHOD_COLORS[method])
             patch.set_linewidth(1.4)
 
         for method_index, (method, values) in enumerate(
-            zip(METHODS, values_by_method)
+            zip(valid_methods, values_by_method)
         ):
             jitter = random_generator.normal(0.0, 0.035, size=len(values))
             axis.scatter(
@@ -588,7 +799,7 @@ def build_distribution_panels(
         )
         axis.set_xticks(
             positions,
-            [METHOD_LABELS[method] for method in METHODS],
+            [METHOD_LABELS[method] for method in valid_methods],
             rotation=18,
             ha="right",
         )
@@ -598,6 +809,9 @@ def build_distribution_panels(
         axis.set_axisbelow(True)
         axis.spines["top"].set_visible(False)
         axis.spines["right"].set_visible(False)
+
+    for unused_axis in axes_flat[len(metrics):]:
+        unused_axis.set_visible(False)
 
     figure.suptitle(
         f"{main_title}: Per-Sketch Distributions",

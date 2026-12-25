@@ -1,0 +1,1196 @@
+{
+  "configuration": {
+    "codebook": "data\\processed\\sketch_token\\codebook.npy",
+    "delay_between_strokes_seconds": 0.15,
+    "epsilon": 1.0,
+    "json_output": "metrics\\preprocessing\\5_method_comparison\\report.json",
+    "junction_tolerance_px": 2.0,
+    "markdown_output": "metrics\\preprocessing\\5_method_comparison\\summary.md",
+    "methods": [
+      "continuity_greedy",
+      "continuity_topology",
+      "directional_bias",
+      "nn_greedy",
+      "tsp"
+    ],
+    "min_stroke_duration_seconds": 0.1,
+    "normalization_extent": 1.0,
+    "reference_method": "continuity_topology",
+    "requested_samples": 2,
+    "seed": 1,
+    "sketches_dir": "data\\processed\\sketches\\test_ordering",
+    "threshold_profile": "hysteresis",
+    "vectorizer": "centerline"
+  },
+  "continuity_head_to_head": {
+    "adjacency_f1": {
+      "continuity_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 0,
+        "ties": 0
+      }
+    },
+    "adjacency_join_count": {
+      "continuity_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "adjacency_precision": {
+      "continuity_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 0,
+        "ties": 0
+      }
+    },
+    "adjacency_recall": {
+      "continuity_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "branch_join_count": {
+      "continuity_greedy": {
+        "reference_losses": 2,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "branch_join_rate": {
+      "continuity_greedy": {
+        "reference_losses": 2,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "joinable_pen_lift_count": {
+      "continuity_greedy": {
+        "reference_losses": 2,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "max_continuous_trajectory_length_px": {
+      "continuity_greedy": {
+        "reference_losses": 2,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "mean_continuous_trajectory_length_px": {
+      "continuity_greedy": {
+        "reference_losses": 2,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "median_continuous_trajectory_length_px": {
+      "continuity_greedy": {
+        "reference_losses": 2,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "modeled_drawing_duration_seconds": {
+      "continuity_greedy": {
+        "reference_losses": 2,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "output_point_count": {
+      "continuity_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "output_stroke_count": {
+      "continuity_greedy": {
+        "reference_losses": 2,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "pen_lift_count": {
+      "continuity_greedy": {
+        "reference_losses": 2,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "separator_token_count": {
+      "continuity_greedy": {
+        "reference_losses": 2,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    },
+    "token_length": {
+      "continuity_greedy": {
+        "reference_losses": 2,
+        "reference_wins": 0,
+        "ties": 0
+      },
+      "directional_bias": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "nn_greedy": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      },
+      "tsp": {
+        "reference_losses": 0,
+        "reference_wins": 2,
+        "ties": 0
+      }
+    }
+  },
+  "images_evaluated": 2,
+  "metric_definitions": {
+    "adjacency_f1": {
+      "direction": "higher",
+      "label": "Adjacency F1"
+    },
+    "adjacency_join_count": {
+      "direction": "higher",
+      "label": "Adjacency join count"
+    },
+    "adjacency_precision": {
+      "direction": "higher",
+      "label": "Adjacency precision"
+    },
+    "adjacency_recall": {
+      "direction": "higher",
+      "label": "Adjacency recall"
+    },
+    "adjacency_status": {
+      "categorical": true,
+      "direction": "higher",
+      "label": "Adjacency status"
+    },
+    "branch_join_count": {
+      "direction": "higher",
+      "label": "Branch joins"
+    },
+    "branch_join_rate": {
+      "direction": "higher",
+      "label": "Branch join rate"
+    },
+    "joinable_pen_lift_count": {
+      "direction": "lower",
+      "label": "Joinable pen lifts"
+    },
+    "max_continuous_trajectory_length_px": {
+      "direction": "higher",
+      "label": "Maximum continuous trajectory length (px)"
+    },
+    "mean_continuous_trajectory_length_px": {
+      "direction": "higher",
+      "label": "Mean continuous trajectory length (px)"
+    },
+    "median_continuous_trajectory_length_px": {
+      "direction": "higher",
+      "label": "Median continuous trajectory length (px)"
+    },
+    "modeled_drawing_duration_seconds": {
+      "direction": "lower",
+      "label": "Modeled drawing duration (s)"
+    },
+    "output_point_count": {
+      "direction": "lower",
+      "label": "Output points"
+    },
+    "output_stroke_count": {
+      "direction": "lower",
+      "label": "Output strokes"
+    },
+    "pen_lift_count": {
+      "direction": "lower",
+      "label": "Pen lifts"
+    },
+    "separator_token_count": {
+      "direction": "lower",
+      "label": "Separator tokens"
+    },
+    "token_length": {
+      "direction": "lower",
+      "label": "Encoded tokens"
+    }
+  },
+  "per_sketch": [
+    {
+      "adjacency_f1": null,
+      "adjacency_join_count": null,
+      "adjacency_precision": null,
+      "adjacency_recall": null,
+      "adjacency_status": "uncomputable",
+      "branch_join_count": 2091,
+      "branch_join_rate": 0.709775967413442,
+      "input_stroke_count": 2946,
+      "joinable_pen_lift_count": 0,
+      "max_continuous_trajectory_length_px": 544.2970201252684,
+      "mean_continuous_trajectory_length_px": 27.204831367854673,
+      "median_continuous_trajectory_length_px": 12.18536337391621,
+      "method": "continuity_greedy",
+      "modeled_drawing_duration_seconds": 282.73456883161487,
+      "output_point_count": 5348,
+      "output_stroke_count": 855,
+      "pen_lift_count": 854,
+      "separator_token_count": 1703,
+      "source_image": "data\\processed\\sketches\\test_ordering\\image1.png",
+      "token_length": 9121
+    },
+    {
+      "adjacency_f1": 0.5017758204290382,
+      "adjacency_join_count": 1766,
+      "adjacency_precision": 1.0,
+      "adjacency_recall": 0.3349137113597572,
+      "adjacency_status": "ok",
+      "branch_join_count": 1766,
+      "branch_join_rate": 0.5994568906992532,
+      "input_stroke_count": 2946,
+      "joinable_pen_lift_count": 182,
+      "max_continuous_trajectory_length_px": 526.3329634011325,
+      "mean_continuous_trajectory_length_px": 19.075979355431592,
+      "median_continuous_trajectory_length_px": 6.0,
+      "method": "continuity_topology",
+      "modeled_drawing_duration_seconds": 361.7507897253957,
+      "output_point_count": 5155,
+      "output_stroke_count": 1180,
+      "pen_lift_count": 1179,
+      "separator_token_count": 2352,
+      "source_image": "data\\processed\\sketches\\test_ordering\\image1.png",
+      "token_length": 9856
+    },
+    {
+      "adjacency_f1": null,
+      "adjacency_join_count": 0,
+      "adjacency_precision": null,
+      "adjacency_recall": 0.0,
+      "adjacency_status": "no_joins",
+      "branch_join_count": 0,
+      "branch_join_rate": 0.0,
+      "input_stroke_count": 2946,
+      "joinable_pen_lift_count": 309,
+      "max_continuous_trajectory_length_px": 96.93110579742842,
+      "mean_continuous_trajectory_length_px": 7.6407520839814245,
+      "median_continuous_trajectory_length_px": 4.47213595499958,
+      "method": "directional_bias",
+      "modeled_drawing_duration_seconds": 793.6859511128091,
+      "output_point_count": 6921,
+      "output_stroke_count": 2946,
+      "pen_lift_count": 2945,
+      "separator_token_count": 5860,
+      "source_image": "data\\processed\\sketches\\test_ordering\\image1.png",
+      "token_length": 17080
+    },
+    {
+      "adjacency_f1": null,
+      "adjacency_join_count": 0,
+      "adjacency_precision": null,
+      "adjacency_recall": 0.0,
+      "adjacency_status": "no_joins",
+      "branch_join_count": 0,
+      "branch_join_rate": 0.0,
+      "input_stroke_count": 2946,
+      "joinable_pen_lift_count": 2229,
+      "max_continuous_trajectory_length_px": 96.93110579742842,
+      "mean_continuous_trajectory_length_px": 7.6407520839814245,
+      "median_continuous_trajectory_length_px": 4.47213595499958,
+      "method": "nn_greedy",
+      "modeled_drawing_duration_seconds": 793.6859511128091,
+      "output_point_count": 6921,
+      "output_stroke_count": 2946,
+      "pen_lift_count": 2945,
+      "separator_token_count": 5848,
+      "source_image": "data\\processed\\sketches\\test_ordering\\image1.png",
+      "token_length": 17176
+    },
+    {
+      "adjacency_f1": null,
+      "adjacency_join_count": 0,
+      "adjacency_precision": null,
+      "adjacency_recall": 0.0,
+      "adjacency_status": "no_joins",
+      "branch_join_count": 0,
+      "branch_join_rate": 0.0,
+      "input_stroke_count": 2946,
+      "joinable_pen_lift_count": 2229,
+      "max_continuous_trajectory_length_px": 96.93110579742842,
+      "mean_continuous_trajectory_length_px": 7.6407520839814245,
+      "median_continuous_trajectory_length_px": 4.47213595499958,
+      "method": "tsp",
+      "modeled_drawing_duration_seconds": 793.6859511128091,
+      "output_point_count": 6921,
+      "output_stroke_count": 2946,
+      "pen_lift_count": 2945,
+      "separator_token_count": 5848,
+      "source_image": "data\\processed\\sketches\\test_ordering\\image1.png",
+      "token_length": 17176
+    },
+    {
+      "adjacency_f1": null,
+      "adjacency_join_count": null,
+      "adjacency_precision": null,
+      "adjacency_recall": null,
+      "adjacency_status": "uncomputable",
+      "branch_join_count": 642,
+      "branch_join_rate": 0.6815286624203821,
+      "input_stroke_count": 942,
+      "joinable_pen_lift_count": 0,
+      "max_continuous_trajectory_length_px": 818.6993755213815,
+      "mean_continuous_trajectory_length_px": 38.718178104969596,
+      "median_continuous_trajectory_length_px": 14.309891323066708,
+      "method": "continuity_greedy",
+      "modeled_drawing_duration_seconds": 106.78065359301749,
+      "output_point_count": 1747,
+      "output_stroke_count": 300,
+      "pen_lift_count": 299,
+      "separator_token_count": 595,
+      "source_image": "data\\processed\\sketches\\test_ordering\\image2.png",
+      "token_length": 3096
+    },
+    {
+      "adjacency_f1": 0.4962894248608534,
+      "adjacency_join_count": 535,
+      "adjacency_precision": 1.0,
+      "adjacency_recall": 0.3300431832202344,
+      "adjacency_status": "ok",
+      "branch_join_count": 535,
+      "branch_join_rate": 0.5679405520169851,
+      "input_stroke_count": 942,
+      "joinable_pen_lift_count": 63,
+      "max_continuous_trajectory_length_px": 496.7294941516479,
+      "mean_continuous_trajectory_length_px": 28.09283632415864,
+      "median_continuous_trajectory_length_px": 6.082762530298219,
+      "method": "continuity_topology",
+      "modeled_drawing_duration_seconds": 133.59793475265636,
+      "output_point_count": 1728,
+      "output_stroke_count": 407,
+      "pen_lift_count": 406,
+      "separator_token_count": 808,
+      "source_image": "data\\processed\\sketches\\test_ordering\\image2.png",
+      "token_length": 3382
+    },
+    {
+      "adjacency_f1": null,
+      "adjacency_join_count": 0,
+      "adjacency_precision": null,
+      "adjacency_recall": 0.0,
+      "adjacency_status": "no_joins",
+      "branch_join_count": 0,
+      "branch_join_rate": 0.0,
+      "input_stroke_count": 942,
+      "joinable_pen_lift_count": 127,
+      "max_continuous_trajectory_length_px": 115.47687719006228,
+      "mean_continuous_trajectory_length_px": 12.13777535449317,
+      "median_continuous_trajectory_length_px": 5.0990195135927845,
+      "method": "directional_bias",
+      "modeled_drawing_duration_seconds": 269.653413813131,
+      "output_point_count": 2263,
+      "output_stroke_count": 942,
+      "pen_lift_count": 941,
+      "separator_token_count": 1875,
+      "source_image": "data\\processed\\sketches\\test_ordering\\image2.png",
+      "token_length": 5554
+    },
+    {
+      "adjacency_f1": null,
+      "adjacency_join_count": 0,
+      "adjacency_precision": null,
+      "adjacency_recall": 0.0,
+      "adjacency_status": "no_joins",
+      "branch_join_count": 0,
+      "branch_join_rate": 0.0,
+      "input_stroke_count": 942,
+      "joinable_pen_lift_count": 686,
+      "max_continuous_trajectory_length_px": 115.47687719006228,
+      "mean_continuous_trajectory_length_px": 12.13777535449317,
+      "median_continuous_trajectory_length_px": 5.0990195135927845,
+      "method": "nn_greedy",
+      "modeled_drawing_duration_seconds": 269.653413813131,
+      "output_point_count": 2263,
+      "output_stroke_count": 942,
+      "pen_lift_count": 941,
+      "separator_token_count": 1868,
+      "source_image": "data\\processed\\sketches\\test_ordering\\image2.png",
+      "token_length": 5587
+    },
+    {
+      "adjacency_f1": null,
+      "adjacency_join_count": 0,
+      "adjacency_precision": null,
+      "adjacency_recall": 0.0,
+      "adjacency_status": "no_joins",
+      "branch_join_count": 0,
+      "branch_join_rate": 0.0,
+      "input_stroke_count": 942,
+      "joinable_pen_lift_count": 686,
+      "max_continuous_trajectory_length_px": 115.47687719006228,
+      "mean_continuous_trajectory_length_px": 12.13777535449317,
+      "median_continuous_trajectory_length_px": 5.0990195135927845,
+      "method": "tsp",
+      "modeled_drawing_duration_seconds": 269.653413813131,
+      "output_point_count": 2263,
+      "output_stroke_count": 942,
+      "pen_lift_count": 941,
+      "separator_token_count": 1868,
+      "source_image": "data\\processed\\sketches\\test_ordering\\image2.png",
+      "token_length": 5587
+    }
+  ],
+  "skipped_images": [],
+  "summary": {
+    "continuity_greedy": {
+      "adjacency_f1": {
+        "maximum": null,
+        "mean": null,
+        "median": null,
+        "minimum": null
+      },
+      "adjacency_join_count": {
+        "maximum": null,
+        "mean": null,
+        "median": null,
+        "minimum": null
+      },
+      "adjacency_precision": {
+        "maximum": null,
+        "mean": null,
+        "median": null,
+        "minimum": null
+      },
+      "adjacency_recall": {
+        "maximum": null,
+        "mean": null,
+        "median": null,
+        "minimum": null
+      },
+      "adjacency_status": {
+        "maximum": "uncomputable",
+        "mean": "uncomputable",
+        "median": "uncomputable",
+        "minimum": "uncomputable"
+      },
+      "branch_join_count": {
+        "maximum": 2091.0,
+        "mean": 1366.5,
+        "median": 1366.5,
+        "minimum": 642.0
+      },
+      "branch_join_rate": {
+        "maximum": 0.709775967413442,
+        "mean": 0.695652314916912,
+        "median": 0.695652314916912,
+        "minimum": 0.6815286624203821
+      },
+      "joinable_pen_lift_count": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "max_continuous_trajectory_length_px": {
+        "maximum": 818.6993755213815,
+        "mean": 681.498197823325,
+        "median": 681.498197823325,
+        "minimum": 544.2970201252684
+      },
+      "mean_continuous_trajectory_length_px": {
+        "maximum": 38.718178104969596,
+        "mean": 32.96150473641214,
+        "median": 32.96150473641214,
+        "minimum": 27.204831367854673
+      },
+      "median_continuous_trajectory_length_px": {
+        "maximum": 14.309891323066708,
+        "mean": 13.24762734849146,
+        "median": 13.24762734849146,
+        "minimum": 12.18536337391621
+      },
+      "modeled_drawing_duration_seconds": {
+        "maximum": 282.73456883161487,
+        "mean": 194.7576112123162,
+        "median": 194.7576112123162,
+        "minimum": 106.78065359301749
+      },
+      "output_point_count": {
+        "maximum": 5348.0,
+        "mean": 3547.5,
+        "median": 3547.5,
+        "minimum": 1747.0
+      },
+      "output_stroke_count": {
+        "maximum": 855.0,
+        "mean": 577.5,
+        "median": 577.5,
+        "minimum": 300.0
+      },
+      "pen_lift_count": {
+        "maximum": 854.0,
+        "mean": 576.5,
+        "median": 576.5,
+        "minimum": 299.0
+      },
+      "separator_token_count": {
+        "maximum": 1703.0,
+        "mean": 1149.0,
+        "median": 1149.0,
+        "minimum": 595.0
+      },
+      "token_length": {
+        "maximum": 9121.0,
+        "mean": 6108.5,
+        "median": 6108.5,
+        "minimum": 3096.0
+      }
+    },
+    "continuity_topology": {
+      "adjacency_f1": {
+        "maximum": 0.5017758204290382,
+        "mean": 0.49903262264494586,
+        "median": 0.49903262264494586,
+        "minimum": 0.4962894248608534
+      },
+      "adjacency_join_count": {
+        "maximum": 1766.0,
+        "mean": 1150.5,
+        "median": 1150.5,
+        "minimum": 535.0
+      },
+      "adjacency_precision": {
+        "maximum": 1.0,
+        "mean": 1.0,
+        "median": 1.0,
+        "minimum": 1.0
+      },
+      "adjacency_recall": {
+        "maximum": 0.3349137113597572,
+        "mean": 0.3324784472899958,
+        "median": 0.3324784472899958,
+        "minimum": 0.3300431832202344
+      },
+      "adjacency_status": {
+        "maximum": "ok",
+        "mean": "ok",
+        "median": "ok",
+        "minimum": "ok"
+      },
+      "branch_join_count": {
+        "maximum": 1766.0,
+        "mean": 1150.5,
+        "median": 1150.5,
+        "minimum": 535.0
+      },
+      "branch_join_rate": {
+        "maximum": 0.5994568906992532,
+        "mean": 0.5836987213581192,
+        "median": 0.5836987213581192,
+        "minimum": 0.5679405520169851
+      },
+      "joinable_pen_lift_count": {
+        "maximum": 182.0,
+        "mean": 122.5,
+        "median": 122.5,
+        "minimum": 63.0
+      },
+      "max_continuous_trajectory_length_px": {
+        "maximum": 526.3329634011325,
+        "mean": 511.5312287763902,
+        "median": 511.5312287763902,
+        "minimum": 496.7294941516479
+      },
+      "mean_continuous_trajectory_length_px": {
+        "maximum": 28.09283632415864,
+        "mean": 23.584407839795116,
+        "median": 23.584407839795116,
+        "minimum": 19.075979355431592
+      },
+      "median_continuous_trajectory_length_px": {
+        "maximum": 6.082762530298219,
+        "mean": 6.041381265149109,
+        "median": 6.041381265149109,
+        "minimum": 6.0
+      },
+      "modeled_drawing_duration_seconds": {
+        "maximum": 361.7507897253957,
+        "mean": 247.67436223902604,
+        "median": 247.67436223902604,
+        "minimum": 133.59793475265636
+      },
+      "output_point_count": {
+        "maximum": 5155.0,
+        "mean": 3441.5,
+        "median": 3441.5,
+        "minimum": 1728.0
+      },
+      "output_stroke_count": {
+        "maximum": 1180.0,
+        "mean": 793.5,
+        "median": 793.5,
+        "minimum": 407.0
+      },
+      "pen_lift_count": {
+        "maximum": 1179.0,
+        "mean": 792.5,
+        "median": 792.5,
+        "minimum": 406.0
+      },
+      "separator_token_count": {
+        "maximum": 2352.0,
+        "mean": 1580.0,
+        "median": 1580.0,
+        "minimum": 808.0
+      },
+      "token_length": {
+        "maximum": 9856.0,
+        "mean": 6619.0,
+        "median": 6619.0,
+        "minimum": 3382.0
+      }
+    },
+    "directional_bias": {
+      "adjacency_f1": {
+        "maximum": null,
+        "mean": null,
+        "median": null,
+        "minimum": null
+      },
+      "adjacency_join_count": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "adjacency_precision": {
+        "maximum": null,
+        "mean": null,
+        "median": null,
+        "minimum": null
+      },
+      "adjacency_recall": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "adjacency_status": {
+        "maximum": "no_joins",
+        "mean": "no_joins",
+        "median": "no_joins",
+        "minimum": "no_joins"
+      },
+      "branch_join_count": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "branch_join_rate": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "joinable_pen_lift_count": {
+        "maximum": 309.0,
+        "mean": 218.0,
+        "median": 218.0,
+        "minimum": 127.0
+      },
+      "max_continuous_trajectory_length_px": {
+        "maximum": 115.47687719006228,
+        "mean": 106.20399149374535,
+        "median": 106.20399149374535,
+        "minimum": 96.93110579742842
+      },
+      "mean_continuous_trajectory_length_px": {
+        "maximum": 12.13777535449317,
+        "mean": 9.889263719237297,
+        "median": 9.889263719237297,
+        "minimum": 7.6407520839814245
+      },
+      "median_continuous_trajectory_length_px": {
+        "maximum": 5.0990195135927845,
+        "mean": 4.785577734296182,
+        "median": 4.785577734296182,
+        "minimum": 4.47213595499958
+      },
+      "modeled_drawing_duration_seconds": {
+        "maximum": 793.6859511128091,
+        "mean": 531.6696824629701,
+        "median": 531.6696824629701,
+        "minimum": 269.653413813131
+      },
+      "output_point_count": {
+        "maximum": 6921.0,
+        "mean": 4592.0,
+        "median": 4592.0,
+        "minimum": 2263.0
+      },
+      "output_stroke_count": {
+        "maximum": 2946.0,
+        "mean": 1944.0,
+        "median": 1944.0,
+        "minimum": 942.0
+      },
+      "pen_lift_count": {
+        "maximum": 2945.0,
+        "mean": 1943.0,
+        "median": 1943.0,
+        "minimum": 941.0
+      },
+      "separator_token_count": {
+        "maximum": 5860.0,
+        "mean": 3867.5,
+        "median": 3867.5,
+        "minimum": 1875.0
+      },
+      "token_length": {
+        "maximum": 17080.0,
+        "mean": 11317.0,
+        "median": 11317.0,
+        "minimum": 5554.0
+      }
+    },
+    "nn_greedy": {
+      "adjacency_f1": {
+        "maximum": null,
+        "mean": null,
+        "median": null,
+        "minimum": null
+      },
+      "adjacency_join_count": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "adjacency_precision": {
+        "maximum": null,
+        "mean": null,
+        "median": null,
+        "minimum": null
+      },
+      "adjacency_recall": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "adjacency_status": {
+        "maximum": "no_joins",
+        "mean": "no_joins",
+        "median": "no_joins",
+        "minimum": "no_joins"
+      },
+      "branch_join_count": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "branch_join_rate": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "joinable_pen_lift_count": {
+        "maximum": 2229.0,
+        "mean": 1457.5,
+        "median": 1457.5,
+        "minimum": 686.0
+      },
+      "max_continuous_trajectory_length_px": {
+        "maximum": 115.47687719006228,
+        "mean": 106.20399149374535,
+        "median": 106.20399149374535,
+        "minimum": 96.93110579742842
+      },
+      "mean_continuous_trajectory_length_px": {
+        "maximum": 12.13777535449317,
+        "mean": 9.889263719237297,
+        "median": 9.889263719237297,
+        "minimum": 7.6407520839814245
+      },
+      "median_continuous_trajectory_length_px": {
+        "maximum": 5.0990195135927845,
+        "mean": 4.785577734296182,
+        "median": 4.785577734296182,
+        "minimum": 4.47213595499958
+      },
+      "modeled_drawing_duration_seconds": {
+        "maximum": 793.6859511128091,
+        "mean": 531.6696824629701,
+        "median": 531.6696824629701,
+        "minimum": 269.653413813131
+      },
+      "output_point_count": {
+        "maximum": 6921.0,
+        "mean": 4592.0,
+        "median": 4592.0,
+        "minimum": 2263.0
+      },
+      "output_stroke_count": {
+        "maximum": 2946.0,
+        "mean": 1944.0,
+        "median": 1944.0,
+        "minimum": 942.0
+      },
+      "pen_lift_count": {
+        "maximum": 2945.0,
+        "mean": 1943.0,
+        "median": 1943.0,
+        "minimum": 941.0
+      },
+      "separator_token_count": {
+        "maximum": 5848.0,
+        "mean": 3858.0,
+        "median": 3858.0,
+        "minimum": 1868.0
+      },
+      "token_length": {
+        "maximum": 17176.0,
+        "mean": 11381.5,
+        "median": 11381.5,
+        "minimum": 5587.0
+      }
+    },
+    "tsp": {
+      "adjacency_f1": {
+        "maximum": null,
+        "mean": null,
+        "median": null,
+        "minimum": null
+      },
+      "adjacency_join_count": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "adjacency_precision": {
+        "maximum": null,
+        "mean": null,
+        "median": null,
+        "minimum": null
+      },
+      "adjacency_recall": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "adjacency_status": {
+        "maximum": "no_joins",
+        "mean": "no_joins",
+        "median": "no_joins",
+        "minimum": "no_joins"
+      },
+      "branch_join_count": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "branch_join_rate": {
+        "maximum": 0.0,
+        "mean": 0.0,
+        "median": 0.0,
+        "minimum": 0.0
+      },
+      "joinable_pen_lift_count": {
+        "maximum": 2229.0,
+        "mean": 1457.5,
+        "median": 1457.5,
+        "minimum": 686.0
+      },
+      "max_continuous_trajectory_length_px": {
+        "maximum": 115.47687719006228,
+        "mean": 106.20399149374535,
+        "median": 106.20399149374535,
+        "minimum": 96.93110579742842
+      },
+      "mean_continuous_trajectory_length_px": {
+        "maximum": 12.13777535449317,
+        "mean": 9.889263719237297,
+        "median": 9.889263719237297,
+        "minimum": 7.6407520839814245
+      },
+      "median_continuous_trajectory_length_px": {
+        "maximum": 5.0990195135927845,
+        "mean": 4.785577734296182,
+        "median": 4.785577734296182,
+        "minimum": 4.47213595499958
+      },
+      "modeled_drawing_duration_seconds": {
+        "maximum": 793.6859511128091,
+        "mean": 531.6696824629701,
+        "median": 531.6696824629701,
+        "minimum": 269.653413813131
+      },
+      "output_point_count": {
+        "maximum": 6921.0,
+        "mean": 4592.0,
+        "median": 4592.0,
+        "minimum": 2263.0
+      },
+      "output_stroke_count": {
+        "maximum": 2946.0,
+        "mean": 1944.0,
+        "median": 1944.0,
+        "minimum": 942.0
+      },
+      "pen_lift_count": {
+        "maximum": 2945.0,
+        "mean": 1943.0,
+        "median": 1943.0,
+        "minimum": 941.0
+      },
+      "separator_token_count": {
+        "maximum": 5848.0,
+        "mean": 3858.0,
+        "median": 3858.0,
+        "minimum": 1868.0
+      },
+      "token_length": {
+        "maximum": 17176.0,
+        "mean": 11381.5,
+        "median": 11381.5,
+        "minimum": 5587.0
+      }
+    }
+  }
+}
