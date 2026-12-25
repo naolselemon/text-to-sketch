@@ -309,11 +309,11 @@ def _close_points(a: tuple, b: tuple, tolerance: float) -> bool:
     return abs(a[0] - b[0]) <= tolerance and abs(a[1] - b[1]) <= tolerance
 
 
-def _decompose_output_to_branches(
+def _decompose_output_to_branches_rich(
     ordered: list[Stroke],
     branches: list[CenterlineBranch],
     tolerance: float = 0.0,
-) -> list[tuple[int, ...]] | None:
+) -> list[tuple[tuple[int, int, int], ...]] | None:
     branch_points = [list(b.points) for b in branches]
     start_map: dict[tuple, list[int]] = {}
     end_map: dict[tuple, list[int]] = {}
@@ -325,15 +325,22 @@ def _decompose_output_to_branches(
 
     stroke_order = sorted(range(len(ordered)), key=lambda i: len(ordered[i]), reverse=True)
     used: set[int] = set()
-    per_stroke: list[tuple[int, ...] | None] = [None] * len(ordered)
+    per_stroke: list[tuple[tuple[int, int, int], ...] | None] = [None] * len(ordered)
 
     def candidates_at(
-        stroke: list[tuple], position: int, prev_idx: int | None
-    ) -> list[tuple[int, int]]:
+        stroke: list[tuple], position: int, prev_exit_node: int | None
+    ) -> list[tuple[int, int, int, int]]:
         stroke_length = len(stroke)
-        options: dict[int, tuple[int, bool]] = {}
+        options: dict[int, tuple[int, int, int, bool]] = {}
 
-        def consider(idx: int, oriented: list[tuple], consume: int, node_sharing: bool) -> None:
+        def consider(
+            idx: int,
+            oriented: list[tuple],
+            consume: int,
+            entry_node: int,
+            exit_node: int,
+            node_sharing: bool,
+        ) -> None:
             if consume <= 0 or idx in used:
                 return
             if position + consume > stroke_length:
@@ -341,60 +348,78 @@ def _decompose_output_to_branches(
             if all(_close_points(oriented[k], stroke[position + k], tolerance) for k in range(consume)):
                 existing = options.get(idx)
                 if existing is None or consume > existing[0] or (
-                    consume == existing[0] and node_sharing and not existing[1]
+                    consume == existing[0] and node_sharing and not existing[3]
                 ):
-                    options[idx] = (consume, node_sharing)
+                    options[idx] = (consume, entry_node, exit_node, node_sharing)
 
-        point = stroke[position]
-        for idx in list(start_map.get(point, [])) + list(end_map.get(point, [])):
-            if idx in used:
-                continue
-            points = branch_points[idx]
-            if not points:
-                continue
-            consider(idx, points, len(points), False)
-            consider(idx, points[::-1], len(points), False)
-
-        if position > 0 and prev_idx is not None:
+        if position == 0:
+            point = stroke[0]
+            for idx in list(start_map.get(point, [])) + list(end_map.get(point, [])):
+                if idx in used:
+                    continue
+                points = branch_points[idx]
+                if not points:
+                    continue
+                start_node, end_node = branch_nodes[idx]
+                consider(idx, points, len(points), start_node, end_node, False)
+                consider(idx, points[::-1], len(points), end_node, start_node, False)
+        else:
+            if prev_exit_node is None:
+                return []
             prev_point = stroke[position - 1]
-            prev_start, prev_end = branch_nodes[prev_idx]
-            prev_node_ids = {prev_start, prev_end}
             for idx in list(start_map.get(prev_point, [])) + list(end_map.get(prev_point, [])):
-                if idx == prev_idx or idx in used:
+                if idx in used:
                     continue
                 points = branch_points[idx]
                 length = len(points)
                 if length < 2:
                     continue
-                start_n, end_n = branch_nodes[idx]
-                shares_node = start_n in prev_node_ids or end_n in prev_node_ids
-                consider(idx, points[1:], length - 1, shares_node)
-                consider(idx, points[-2::-1], length - 1, shares_node)
+                start_node, end_node = branch_nodes[idx]
+                if _close_points(points[0], prev_point, tolerance):
+                    consider(idx, points[1:], length - 1, start_node, end_node, start_node == prev_exit_node)
+                if _close_points(points[-1], prev_point, tolerance):
+                    consider(idx, points[-2::-1], length - 1, end_node, start_node, end_node == prev_exit_node)
 
-        result = [
-            (consume, idx, is_node_sharing)
-            for idx, (consume, is_node_sharing) in options.items()
-        ]
-        result.sort(key=lambda x: (-int(x[2]), -x[0], x[1]))
-        return [(consume, idx) for consume, idx, _ in result]
+        result = [(consume, idx, entry, exit_) for idx, (consume, entry, exit_, _) in options.items()]
+        result.sort(key=lambda x: (-x[0], x[1]))
+        return [(consume, idx, entry, exit_) for consume, idx, entry, exit_ in result]
 
     for stroke_index in stroke_order:
         stroke = ordered[stroke_index]
         stroke_length = len(stroke)
-        sequence: list[int] = []
+        sequence: list[tuple[int, int, int]] = []
+        prev_exit_node: int | None = None
         pos = 0
         while pos < stroke_length:
-            prev_idx = sequence[-1] if sequence else None
-            best = candidates_at(stroke, pos, prev_idx)
+            best = candidates_at(stroke, pos, prev_exit_node)
             if not best:
                 return None
-            consume, idx = best[0]
-            sequence.append(idx)
+            consume, idx, entry, exit_node = best[0]
+            sequence.append((idx, entry, exit_node))
             used.add(idx)
+            prev_exit_node = exit_node
             pos += consume
         per_stroke[stroke_index] = tuple(sequence)
 
     return [sequence for sequence in per_stroke if sequence is not None]
+
+
+def _decompose_output_to_branches(
+    ordered: list[Stroke],
+    branches: list[CenterlineBranch],
+    tolerance: float = 0.0,
+) -> list[tuple[int, ...]] | None:
+    rich = _decompose_output_to_branches_rich(ordered, branches, tolerance)
+    if rich is None:
+        return None
+    sequences: list[tuple[int, ...]] = []
+    for stroke in rich:
+        indices = tuple(idx for idx, _entry, _exit in stroke)
+        for (a_idx, _a_entry, a_exit), (c_idx, c_entry, _c_exit) in zip(stroke, stroke[1:]):
+            if a_exit != c_entry:
+                return None
+        sequences.append(indices)
+    return sequences
 
 
 def _compute_adjacency_metrics(
@@ -412,7 +437,7 @@ def _compute_adjacency_metrics(
     if not branches or not ordered:
         return null_metrics
 
-    decomposition = _decompose_output_to_branches(ordered, branches, tolerance)
+    decomposition = _decompose_output_to_branches_rich(ordered, branches, tolerance)
     if decomposition is None:
         return null_metrics
 
@@ -430,8 +455,9 @@ def _compute_adjacency_metrics(
 
     joined_pairs: set[tuple[int, int]] = set()
     for sequence in decomposition:
-        for a, c in zip(sequence, sequence[1:]):
-            joined_pairs.add((min(a, c), max(a, c)))
+        for (_a, _a_entry, a_exit), (c, c_entry, _c_exit) in zip(sequence, sequence[1:]):
+            if a_exit == c_entry:
+                joined_pairs.add((min(_a, c), max(_a, c)))
 
     join_count = len(joined_pairs)
 

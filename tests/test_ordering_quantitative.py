@@ -8,6 +8,7 @@ import unittest
 from metrics.preprocessing.evaluate_ordering_quantitative import (
     METRICS,
     _compute_adjacency_metrics,
+    _decompose_output_to_branches,
     _to_centerline_branches,
     apply_orderer,
     aggregate_records,
@@ -385,6 +386,60 @@ class TopologyMetricsTest(unittest.TestCase):
         self.assertIsNone(metrics["adjacency_precision"])
         self.assertIsNone(metrics["adjacency_recall"])
         self.assertIsNone(metrics["adjacency_f1"])
+
+    def test_compute_adjacency_does_not_count_invalid_join_as_true_positive(self) -> None:
+        # Branch 0 is 0->1 and branch 1 is 0->2: they share node 0, but the
+        # output joins them at their far endpoints (nodes 1 and 2 at a coincident
+        # point), which is not a shared node. That join must not be counted as a
+        # True Positive in the adjacency metrics (the old greedy reported
+        # ok/1.0/1.0/1 here). The metrics are still computable: the invalid
+        # join is filtered out, leaving no valid joins.
+        branches = [
+            CenterlineBranch(0, [(0, 0), (10, 0)], 0, 1, 0, False),
+            CenterlineBranch(1, [(0, 0), (10, 0)], 0, 2, 1, False),
+        ]
+        ordered = [[(0, 0), (10, 0), (0, 0)]]
+        metrics = _compute_adjacency_metrics(ordered, branches, 0.0)
+        counted_as_tp = (
+            metrics["adjacency_status"] == "ok"
+            and metrics["adjacency_join_count"] == 1
+            and metrics["adjacency_precision"] == 1.0
+            and metrics["adjacency_recall"] == 1.0
+        )
+        self.assertFalse(
+            counted_as_tp,
+            "incorrect join at non-shared endpoint counted as True Positive",
+        )
+        # The strict rejecting decomposer still refuses the invalid join.
+        self.assertIsNone(_decompose_output_to_branches(ordered, branches, 0.0))
+        # A valid shared-node join is still counted as a True Positive.
+        valid = _compute_adjacency_metrics(
+            [[(0, 0), (10, 0), (20, 0)]],
+            [
+                CenterlineBranch(0, [(0, 0), (10, 0)], 0, 1, 0, False),
+                CenterlineBranch(1, [(10, 0), (20, 0)], 1, 2, 1, False),
+            ],
+            0.0,
+        )
+        self.assertEqual(valid["adjacency_status"], "ok")
+        self.assertEqual(valid["adjacency_join_count"], 1)
+        self.assertEqual(valid["adjacency_precision"], 1.0)
+        self.assertEqual(valid["adjacency_recall"], 1.0)
+
+    def test_compute_adjacency_preserves_orientation(self) -> None:
+        # Branches sharing node 1 at (10, 0); the output traverses them in
+        # reverse, and the join must still be recognized at the shared node.
+        branches = [
+            CenterlineBranch(0, [(0, 0), (10, 0)], 0, 1, 0, False),
+            CenterlineBranch(1, [(10, 0), (20, 0)], 1, 2, 1, False),
+        ]
+        ordered = [[(20, 0), (10, 0), (0, 0)]]
+        metrics = _compute_adjacency_metrics(ordered, branches, 0.0)
+        self.assertEqual(metrics["adjacency_status"], "ok")
+        self.assertEqual(metrics["adjacency_join_count"], 1)
+        self.assertEqual(metrics["adjacency_precision"], 1.0)
+        self.assertEqual(metrics["adjacency_recall"], 1.0)
+        self.assertEqual(metrics["adjacency_f1"], 1.0)
 
     def test_metrics_in_metrics_dict(self) -> None:
         for metric in (
