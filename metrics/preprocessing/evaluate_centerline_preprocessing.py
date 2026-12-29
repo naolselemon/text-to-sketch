@@ -150,24 +150,27 @@ def evaluate_profile(
             }
         )
 
-    def values(key: str) -> np.ndarray:
-        return np.asarray([float(row[key]) for row in rows], dtype=np.float64)
+    valid_rows = [row for row in rows if row["status"] != "error"]
+
+    def values(key: str, subset: list[dict]) -> np.ndarray:
+        return np.asarray([float(row[key]) for row in subset], dtype=np.float64)
+
+    def percentile(key: str, q: float) -> float:
+        if not valid_rows:
+            return float("nan")
+        return float(np.quantile(values(key, valid_rows), q))
 
     summary = {
         "samples": len(rows),
         "accepted": int(sum(bool(row["within_limit"]) for row in rows)),
         "overlength": int(sum(row["status"] == "overlength" for row in rows)),
         "errors": int(sum(row["status"] == "error" for row in rows)),
-        "token_length_p50": float(np.quantile(values("token_length"), 0.5)),
-        "token_length_p95": float(np.quantile(values("token_length"), 0.95)),
-        "geometry_f1_2px_p50": float(np.quantile(values("geometry_f1_2px"), 0.5)),
-        "geometry_f1_2px_p10": float(np.quantile(values("geometry_f1_2px"), 0.1)),
-        "geometry_chamfer_px_p95": float(
-            np.quantile(values("geometry_chamfer_px"), 0.95)
-        ),
-        "quantization_endpoint_error_p95": float(
-            np.quantile(values("quantization_endpoint_error"), 0.95)
-        ),
+        "token_length_p50": percentile("token_length", 0.5),
+        "token_length_p95": percentile("token_length", 0.95),
+        "geometry_f1_2px_p50": percentile("geometry_f1_2px", 0.5),
+        "geometry_f1_2px_p10": percentile("geometry_f1_2px", 0.1),
+        "geometry_chamfer_px_p95": percentile("geometry_chamfer_px", 0.95),
+        "quantization_endpoint_error_p95": percentile("quantization_endpoint_error", 0.95),
     }
     return {"profile": profile, "summary": summary, "samples": rows}
 
