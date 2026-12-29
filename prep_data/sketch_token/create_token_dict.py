@@ -219,7 +219,7 @@ def main() -> int:
     npy_path, meta_path = save_codebook(
         codebook,
         Path(args.output_dir),
-        K=int(args.K),
+        K=len(codebook),
         n_samples=len(stroke5_arrays),
     )
     print(f"Saved codebook: {npy_path}")
