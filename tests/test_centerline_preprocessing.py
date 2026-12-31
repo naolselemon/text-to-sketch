@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,9 +9,11 @@ import cv2
 import numpy as np
 
 from metrics.preprocessing.evaluate_centerline_preprocessing import (
+    evaluate_profile,
     parse_extractor_dirs,
     select_common_samples,
 )
+import metrics.preprocessing.evaluate_centerline_preprocessing as ecp
 from pipeline.ordering import order_outer_to_inner
 from pipeline.lineart import _to_grayscale
 from pipeline.stroke5 import stroke5_to_canvas_strokes, strokes_to_stroke5
@@ -211,6 +214,86 @@ class CenterlinePreprocessingTest(unittest.TestCase):
 
         self.assertEqual([path.name for path in selected["anime2sketch"]], ["shared.png"])
         self.assertEqual([path.name for path in selected["lineart-anime"]], ["shared.png"])
+
+
+class EvaluateProfilePercentileTest(unittest.TestCase):
+    """Percentiles must exclude error rows (sentinel values), counts include all."""
+
+    _VALID_RECORD = {
+        "token_length": 100,
+        "rdp_epsilon": 1.0,
+        "normalization_extent": 1.0,
+        "stroke_count": 5,
+        "point_count": 100,
+        "geometry_f1_2px": 0.99,
+        "geometry_chamfer_px": 1.0,
+        "vector_geometry_f1_2px": 0.99,
+        "vector_geometry_chamfer_px": 1.0,
+        "quantization_mean_error": 0.001,
+        "quantization_endpoint_error": 0.001,
+    }
+
+    def test_percentiles_exclude_error_rows_counts_include_them(self) -> None:
+        # 2 valid rows + 1 error row (sentinel values). Counts over all rows;
+        # percentiles over valid rows only, so sentinels don't pollute them.
+        paths = [Path("ok1.png"), Path("ok2.png"), Path("bad.png")]
+
+        def fake_fit(image_path, **kwargs):
+            name = Path(image_path).name
+            if name == "bad.png":
+                raise RuntimeError("simulated failure")
+            return {
+                "record": dict(self._VALID_RECORD, token_length=200 if name == "ok2.png" else 100),
+                "accepted": True,
+            }
+
+        original = ecp.fit_centerline_sequence
+        ecp.fit_centerline_sequence = fake_fit
+        try:
+            summary = evaluate_profile(
+                paths,
+                np.zeros((10, 2)),
+                None,
+                profile="x",
+                epsilon=1.0,
+                max_geometry_error=2.0,
+                max_token_length=1000,
+            )["summary"]
+        finally:
+            ecp.fit_centerline_sequence = original
+
+        # counts include the error row
+        self.assertEqual(summary["samples"], 3)
+        self.assertEqual(summary["accepted"], 2)
+        self.assertEqual(summary["errors"], 1)
+        # percentiles exclude the error row (sentinel token_length=1001, f1=0.0, chamfer=1e9, qe=1.0)
+        self.assertLess(summary["token_length_p95"], 1000)
+        self.assertGreater(summary["geometry_f1_2px_p50"], 0.9)
+        self.assertLess(summary["geometry_chamfer_px_p95"], 100)
+        self.assertLess(summary["quantization_endpoint_error_p95"], 0.1)
+
+    def test_all_errors_produces_nan_percentiles(self) -> None:
+        def all_fail(image_path, **kwargs):
+            raise RuntimeError("simulated failure")
+
+        original = ecp.fit_centerline_sequence
+        ecp.fit_centerline_sequence = all_fail
+        try:
+            summary = evaluate_profile(
+                [Path("a.png"), Path("b.png")],
+                np.zeros((10, 2)),
+                None,
+                profile="x",
+                epsilon=1.0,
+                max_geometry_error=2.0,
+                max_token_length=1000,
+            )["summary"]
+        finally:
+            ecp.fit_centerline_sequence = original
+
+        self.assertEqual(summary["errors"], 2)
+        self.assertTrue(math.isnan(summary["token_length_p50"]))
+        self.assertTrue(math.isnan(summary["geometry_f1_2px_p50"]))
 
 
 if __name__ == "__main__":
